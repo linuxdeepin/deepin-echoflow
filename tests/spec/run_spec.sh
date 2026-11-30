@@ -127,11 +127,11 @@ for verb in FOCUS CARET BLUR CTRL_DOWN TYPED CANCEL STATUS START STOP; do
   assert_contains "$ROOT/service/VoiceSession.cpp" "$verb" "verb $verb handled"
 done
 assert_contains "$ROOT/service/Server.cpp" '"STATUS"' "Server allows STATUS command"
-for verb in CARET START STOP; do
+for verb in CARET START STOP START_KEY_HOLD START_HANDS_FREE STOP_KEY START_MOUSE STOP_MOUSE CANCEL_MOUSE; do
   assert_contains "$ROOT/service/Server.cpp" "\"$verb\"" "Server allows $verb command"
 done
-assert_contains "$ROOT/fcitx-addon/deepin-echoflow.cpp" 'sendControlCommand("START", true)' "right Ctrl press uses the activation socket"
-assert_contains "$ROOT/fcitx-addon/deepin-echoflow.cpp" 'sendControlCommand("STOP", true)' "right Ctrl release uses the activation socket"
+assert_contains "$ROOT/fcitx-addon/deepin-echoflow.cpp" 'sendControlCommand(command + std::to_string(request), true)' "keyboard start uses the activation socket"
+assert_contains "$ROOT/fcitx-addon/deepin-echoflow.cpp" 'sendControlCommand("STOP_KEY " + std::to_string(holdRequest_), true)' "hold release follows start on the activation socket"
 
 assert_script_absent() {
   if [[ ! -e "$ROOT/scripts/setup-qwen-asr-0.6b.sh" ]]; then

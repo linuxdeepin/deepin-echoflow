@@ -22,6 +22,23 @@ std::pair<bool, std::string> Committer::beginVoiceSession(std::uint64_t generati
     return sendRequest("VOICE_BEGIN " + std::to_string(generation) + "\n");
 }
 
+std::pair<bool, std::string> Committer::beginKeyboardVoiceSession(
+    std::uint64_t generation, std::uint64_t request)
+{
+    return sendRequest("VOICE_BEGIN " + std::to_string(generation) + " "
+                       + std::to_string(request) + "\n");
+}
+
+bool Committer::confirmHandsFreeRecording(std::uint64_t generation)
+{
+    return sendRequest("VOICE_RECORDING " + std::to_string(generation) + "\n").first;
+}
+
+void Committer::finishHandsFreeRecording(std::uint64_t generation)
+{
+    sendRequest("VOICE_FINISHING " + std::to_string(generation) + "\n", 20);
+}
+
 std::pair<bool, std::string> Committer::cancelVoiceSession(std::uint64_t generation)
 {
     return sendRequest("VOICE_CANCEL " + std::to_string(generation) + "\n");

@@ -5,6 +5,7 @@
 
 #include "Config.h"
 #include "ProjectPaths.h"
+#include "VoiceShortcuts.h"
 
 #include <stdexcept>
 #include <vector>
@@ -16,6 +17,7 @@ class TestConfig : public QObject {
 
 private slots:
     void projectNamePathsReuseLegacyModels();
+    void shortcutConfigFollowsLiveUiOverride();
     void defaultConfigHasExpectedFields();
     void crispThreadsFollowPhysicalCores();
     void expandPathResolvesHome();
@@ -36,6 +38,38 @@ private slots:
     void loadDtkConfIgnoresUnknownSections();
     void stripPunctuationTrimsWholeCodePoints();
 };
+
+void TestConfig::shortcutConfigFollowsLiveUiOverride()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto runtime = directory.path().toStdString();
+    const auto path = directory.filePath(QStringLiteral("custom config.ini"));
+    QFile config(path);
+    QVERIFY(config.open(QIODevice::WriteOnly));
+    QVERIFY(config.write("[basic.interaction.keyboard_hold]\nvalue=right_alt\n"
+                         "[basic.interaction.keyboard_hands_free]\nvalue=right_ctrl\n") > 0);
+    config.close();
+    QFile marker(QString::fromStdString(voiceShortcutOverridePath(runtime).string()));
+    QVERIFY(marker.open(QIODevice::WriteOnly));
+    const auto record = QByteArray::number(getpid()) + '\n' + QFile::encodeName(path);
+    QCOMPARE(marker.write(record), record.size());
+    marker.close();
+    const auto active = readSessionVoiceShortcuts(runtime);
+    QCOMPARE(active.hold, VoiceShortcut::RightAlt);
+    QCOMPARE(active.handsFree, VoiceShortcut::RightCtrl);
+    QVERIFY(usesRightAlt(active));
+    QVERIFY(!usesRightAlt(VoiceShortcuts{VoiceShortcut::RightCtrl, VoiceShortcut::None}));
+    QVERIFY(usesRightAlt(VoiceShortcuts{VoiceShortcut::None, VoiceShortcut::Both}));
+
+    QVERIFY(marker.open(QIODevice::WriteOnly));
+    QVERIFY(marker.write("0\n" + QFile::encodeName(path)) > 0);
+    marker.close();
+    const auto fallback = readSessionVoiceShortcuts(runtime);
+    const auto defaults = readVoiceShortcuts(defaultProjectConfigPath());
+    QCOMPARE(fallback.hold, defaults.hold);
+    QCOMPARE(fallback.handsFree, defaults.handsFree);
+}
 
 void TestConfig::projectNamePathsReuseLegacyModels()
 {

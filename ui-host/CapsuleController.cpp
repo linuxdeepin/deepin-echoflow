@@ -357,12 +357,18 @@ void CapsuleController::updateHint() {
     hintPublishTimer_.start();
 }
 
+void CapsuleController::setShortcutHint(QString text) {
+    shortcutHint_ = std::move(text);
+    updateHint();
+}
+
 void CapsuleController::publishHint() {
+    const QString text = shortcutHint_.isNull()
+        ? (longPressHint_ ? tr("Hold the left mouse button or right Ctrl to talk")
+                          : tr("Hold right Ctrl to talk"))
+        : shortcutHint_;
     const bool visible = hintRequested_ && focusHintEnabled_ && !persistent_
-        && phase_ == Phase::Idle && focused_ && hasCaret(caret_);
-    const QString text = longPressHint_
-        ? tr("Hold the left mouse button or right Ctrl to talk")
-        : tr("Hold right Ctrl to talk");
+        && phase_ == Phase::Idle && focused_ && hasCaret(caret_) && !text.isEmpty();
     const QPoint position = visible ? placeBesideCaret(caret_, kHintHeight) : hintPosition_;
 
     if (!visible) {

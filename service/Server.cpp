@@ -33,8 +33,9 @@ void requestShutdown(int)
     shutdownRequested.store(true, std::memory_order_relaxed);
 }
 
-constexpr std::array<const char*, 10> kAllowedCommands = {
-    "FOCUS", "REFOCUS", "CARET", "BLUR", "CTRL_DOWN", "TYPED", "CANCEL", "STATUS", "START", "STOP"};
+constexpr std::array<const char*, 16> kAllowedCommands = {
+    "FOCUS", "REFOCUS", "CARET", "BLUR", "CTRL_DOWN", "TYPED", "CANCEL", "STATUS", "START", "STOP",
+    "START_KEY_HOLD", "START_HANDS_FREE", "STOP_KEY", "START_MOUSE", "STOP_MOUSE", "CANCEL_MOUSE"};
 
 std::string trim(const std::string& value)
 {
@@ -105,7 +106,9 @@ std::chrono::milliseconds idleTimeout()
 
 bool isActivityCommand(const std::string& verb)
 {
-    return verb == "START" || verb == "STOP" || verb == "CTRL_DOWN" || verb == "CANCEL";
+    return verb == "START" || verb == "STOP" || verb == "CTRL_DOWN" || verb == "CANCEL"
+        || verb == "START_KEY_HOLD" || verb == "START_HANDS_FREE" || verb == "STOP_KEY"
+        || verb == "START_MOUSE" || verb == "STOP_MOUSE" || verb == "CANCEL_MOUSE";
 }
 
 }  // namespace

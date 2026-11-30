@@ -3,8 +3,10 @@
 
 #include "CommandClient.h"
 #include "CommitSocket.h"
+#include "ProjectPaths.h"
 #include "VoiceInputPolicy.h"
 #include "VoicePreedit.h"
+#include "VoiceShortcuts.h"
 
 #include <algorithm>
 #include <array>
@@ -14,8 +16,10 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -52,6 +56,8 @@ constexpr int64_t kFocusChurnWindowMs = 500;
 // recording or a finished transcript is dropped. A different program taking
 // focus fires the BLUR at once; focus going nowhere fires it on timeout.
 constexpr int64_t kBlurDebounceMs = 500;
+constexpr uint64_t kChordWaitUsec = 180000;
+using echoflow::VoiceShortcut;
 
 bool isUsableRuntimeDirectory(const std::string &path) {
     struct stat st {};
@@ -84,11 +90,12 @@ bool sendFocusCommand(std::string_view command) {
 }
 
 struct Request {
-    enum class Type { Commit, Preedit, ClearPreedit, BeginVoice, CancelVoice, Ping };
+    enum class Type { Commit, Preedit, ClearPreedit, BeginVoice, Recording, Finishing, CancelVoice, Ping };
     Type type = Type::Commit;
     std::uint64_t generation = 0;
     std::uint64_t revision = 0;
     std::string text;
+    std::uint64_t keyboardRequest = 0;
 };
 
 bool parseGeneration(const std::string& value, std::uint64_t* generation)
@@ -116,12 +123,15 @@ Request parseRequest(const std::string &message) {
     const auto space = header.find(' ');
     const std::string verb = header.substr(0, space);
     if (verb == "COMMIT" || verb == "PREEDIT" || verb == "CLEAR_PREEDIT"
-        || verb == "VOICE_BEGIN" || verb == "VOICE_CANCEL") {
+        || verb == "VOICE_BEGIN" || verb == "VOICE_RECORDING" || verb == "VOICE_FINISHING"
+        || verb == "VOICE_CANCEL") {
         Request request;
         request.type = verb == "COMMIT" ? Request::Type::Commit
             : verb == "PREEDIT" ? Request::Type::Preedit
             : verb == "CLEAR_PREEDIT" ? Request::Type::ClearPreedit
             : verb == "VOICE_BEGIN" ? Request::Type::BeginVoice
+            : verb == "VOICE_RECORDING" ? Request::Type::Recording
+            : verb == "VOICE_FINISHING" ? Request::Type::Finishing
             : Request::Type::CancelVoice;
         if (space != std::string::npos) {
             const std::string arguments = header.substr(space + 1);
@@ -129,11 +139,16 @@ Request parseRequest(const std::string &message) {
             const std::string generation = arguments.substr(0, secondSpace);
             if (!parseGeneration(generation, &request.generation)) return {};
             if (secondSpace != std::string::npos) {
-                if (verb != "PREEDIT" || !parseGeneration(
-                        arguments.substr(secondSpace + 1), &request.revision)) return {};
+                const auto extra = arguments.substr(secondSpace + 1);
+                if (verb == "VOICE_BEGIN") {
+                    if (!parseGeneration(extra, &request.keyboardRequest)) return {};
+                } else if (verb != "PREEDIT" || !parseGeneration(extra, &request.revision)) {
+                    return {};
+                }
             }
         }
-        if (verb == "VOICE_BEGIN" || verb == "VOICE_CANCEL") {
+        if (request.type == Request::Type::BeginVoice || request.type == Request::Type::Recording
+            || request.type == Request::Type::Finishing || request.type == Request::Type::CancelVoice) {
             if (space == std::string::npos || newline == std::string::npos) return {};
         }
         request.text = payload;
@@ -153,6 +168,15 @@ public:
                 return true;
             });
         blurTimer_->setEnabled(false);
+        chordTimer_ = instance_->eventLoop().addTimeEvent(
+            CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC), 0,
+            [this](fcitx::EventSourceTime *timer, uint64_t) {
+                timer->setEnabled(false);
+                startShortcut(deferredShortcut_);
+                deferredShortcut_ = VoiceShortcut::None;
+                return true;
+            });
+        chordTimer_->setEnabled(false);
         if (!setupCommitSocket()) {
             commitSocketTimer_ = instance_->eventLoop().addTimeEvent(
                 CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + kCommitSocketRetryUsec, 0,
@@ -225,7 +249,7 @@ private:
             [this](fcitx::Event &event) { handleCursorRectChanged(event); }));
         eventWatchers_.push_back(instance_->watchEvent(
             fcitx::EventType::InputContextKeyEvent,
-            fcitx::EventWatcherPhase::Default,
+            fcitx::EventWatcherPhase::PreInputMethod,
             [this](fcitx::Event &event) { handleKeyEvent(event); }));
     }
 
@@ -233,6 +257,9 @@ private:
         auto *icEvent = static_cast<fcitx::InputContextEvent *>(&event);
         fcitx::InputContext *ic = icEvent->inputContext();
         if (focused && ic) {
+            if (keyboardGestureContext_ && keyboardGestureContext_ != ic) {
+                resetKeyboardGesture();
+            }
             if (voicePreeditInputContext_ && voicePreeditInputContext_ != ic) {
                 cancelBoundVoiceSession();
             }
@@ -267,7 +294,7 @@ private:
             return;
         }
         cancelPendingBlur();
-        rightCtrlDown_ = false;
+        resetKeyboardGesture();
         cancelBoundVoiceSession();
         echoflow::sendAddonBlur(runtimeDir());
     }
@@ -298,7 +325,11 @@ private:
         auto *icEvent = static_cast<fcitx::InputContextEvent *>(&event);
         fcitx::InputContext *ic = icEvent->inputContext();
         const std::string program = ic->program();
+        if (!created && keyboardGestureContext_ == ic) {
+            resetKeyboardGesture();
+        }
         if (!created && voicePreeditInputContext_ == ic) {
+            resetHandsFreeSession();
             voicePreeditInputContext_ = nullptr;
             voicePreedit_.reset();
             const auto generation = activeVoiceGeneration_ != 0
@@ -343,41 +374,162 @@ private:
         sendFocusCommand(command);
     }
 
-    void handleKeyEvent(fcitx::Event &event) {
-        auto *keyEvent = static_cast<fcitx::KeyEvent *>(&event);
-        const fcitx::Key key = keyEvent->key();
+    void resetKeyboardGesture() {
+        chordTimer_->setEnabled(false);
+        deferredShortcut_ = VoiceShortcut::None;
+        pressedShortcuts_ = 0;
+        holdRequest_ = 0;
+        shortcutTriggered_ = false;
+        handsFreeTap_ = false;
+        pendingKeyboardRequest_ = 0;
+        pendingKeyboardContext_ = nullptr;
+        keyboardGestureContext_ = nullptr;
+    }
 
-        // Right Ctrl is push-to-talk, matching the mouse long press: press
-        // starts recording and release stops it for transcription.
-        if (isRightCtrl(key)) {
-            if (keyEvent->isRelease()) {
-                if (rightCtrlDown_) {
-                    rightCtrlDown_ = false;
-                    sendControlCommand("STOP", true);
-                }
-                return;
+    void startShortcut(VoiceShortcut shortcut) {
+        if (shortcut == VoiceShortcut::None) return;
+        auto *ic = focusedInputContext_;
+        if (!ic || !ic->hasFocus() || !echoflow::isVoiceInputAllowed(ic->capabilityFlags())) return;
+        const bool handsFree = shortcut == shortcuts_.handsFree;
+        if (!handsFree && shortcut != shortcuts_.hold) return;
+        lastKeyboardRequest_ = std::max(lastKeyboardRequest_ + 1, fcitx::now(CLOCK_MONOTONIC));
+        const auto request = lastKeyboardRequest_;
+        const char *command = handsFree ? "START_HANDS_FREE " : "START_KEY_HOLD ";
+        if (!sendControlCommand(command + std::to_string(request), true)) return;
+        pendingKeyboardRequest_ = request;
+        pendingKeyboardContext_ = ic;
+        pendingHandsFree_ = handsFree;
+        shortcutTriggered_ = true;
+        if (!handsFree) holdRequest_ = request;
+    }
+
+    void handleShortcutModifier(VoiceShortcut shortcut, fcitx::KeyEvent &event) {
+        const auto bit = static_cast<unsigned>(shortcut);
+        if (event.isRelease()) {
+            if (shortcut == VoiceShortcut::RightAlt && consumeRightAltRelease_) {
+                consumeRightAltRelease_ = false;
+                event.filterAndAccept();
             }
-            if (rightCtrlDown_) {
-                return;
+            if ((pressedShortcuts_ & bit) == 0) return;
+            if (deferredShortcut_ == shortcut) {
+                chordTimer_->setEnabled(false);
+                deferredShortcut_ = VoiceShortcut::None;
+                startShortcut(shortcut);
             }
-            rightCtrlDown_ = true;
-            sendControlCommand("START", true);
+            pressedShortcuts_ &= ~bit;
+            if (holdRequest_) {
+                sendControlCommand("STOP_KEY " + std::to_string(holdRequest_), true);
+                holdRequest_ = 0;
+            }
+            if (!pressedShortcuts_) {
+                if (std::exchange(handsFreeTap_, false)) startShortcut(shortcuts_.handsFree);
+                shortcutTriggered_ = false;
+            }
             return;
         }
-
-        // Any other non-modifier key press means the user is typing/editing in
-        // the focused input context, so tell the service to declutter the voice
-        // capsule. Observer only: we never consume the event (no accept/filter).
-        if (!keyEvent->isRelease() && !key.isModifier()) {
-            sendFocusCommand("TYPED");
-            if (hasBoundVoiceSession()) {
-                cancelBoundVoiceSession();
+        if (event.rawKey().states().test(fcitx::KeyState::Repeat) || (pressedShortcuts_ & bit)) {
+            if (shortcut == VoiceShortcut::RightAlt && consumeRightAltRelease_) {
+                event.filterAndAccept();
+            }
+            return;
+        }
+        if (!pressedShortcuts_) {
+            if (event.inputContext() != focusedInputContext_) return;
+            keyboardGestureContext_ = event.inputContext();
+            shortcuts_ = echoflow::readSessionVoiceShortcuts(runtimeDir());
+        } else if (event.inputContext() != keyboardGestureContext_) {
+            return;
+        }
+        if (shortcut == VoiceShortcut::RightAlt && echoflow::usesRightAlt(shortcuts_)
+            && event.inputContext() == focusedInputContext_ && focusedInputContext_
+            && focusedInputContext_->hasFocus()
+            && echoflow::isVoiceInputAllowed(focusedInputContext_->capabilityFlags())) {
+            consumeRightAltRelease_ = true;
+            event.filterAndAccept();
+        }
+        pressedShortcuts_ |= bit;
+        if (shortcutTriggered_) return;
+        const auto pressed = static_cast<VoiceShortcut>(pressedShortcuts_);
+        const bool chordEnabled = shortcuts_.hold == VoiceShortcut::Both
+            || shortcuts_.handsFree == VoiceShortcut::Both;
+        const auto modifiers = event.rawKey().states() & fcitx::KeyState::SimpleMask;
+        fcitx::KeyStates allowed;
+        if (pressedShortcuts_ & static_cast<unsigned>(VoiceShortcut::RightCtrl)) {
+            allowed |= fcitx::KeyState::Ctrl;
+        }
+        if (pressedShortcuts_ & static_cast<unsigned>(VoiceShortcut::RightAlt)) {
+            allowed |= fcitx::KeyState::Alt;
+        }
+        handsFreeTap_ = pressed == shortcuts_.handsFree && !(modifiers & ~allowed);
+        if (pressed == VoiceShortcut::Both && chordEnabled) {
+            chordTimer_->setEnabled(false);
+            deferredShortcut_ = VoiceShortcut::None;
+            if (pressed == shortcuts_.hold) startShortcut(pressed);
+        } else if (pressed == shortcuts_.hold) {
+            // Let the second modifier complete the chord before triggering the single key.
+            if (chordEnabled) {
+                deferredShortcut_ = pressed;
+                chordTimer_->setNextInterval(kChordWaitUsec);
+                chordTimer_->setEnabled(true);
+            } else {
+                startShortcut(pressed);
             }
         }
     }
 
-    static bool isRightCtrl(const fcitx::Key &key) {
-        return key.sym() == FcitxKey_Control_R;
+    void handleKeyEvent(fcitx::Event &event) {
+        auto &keyEvent = static_cast<fcitx::KeyEvent &>(event);
+        const auto key = keyEvent.origKey();
+        const bool repeat = keyEvent.rawKey().states().test(fcitx::KeyState::Repeat);
+        const auto keyId = key.code() ? key.code() : static_cast<int>(key.sym());
+        if (consumedEndKeys_.count(keyId)) {
+            if (keyEvent.isRelease()) consumedEndKeys_.erase(keyId);
+            if (keyEvent.isRelease() || repeat) {
+                keyEvent.filterAndAccept();
+                return;
+            }
+            consumedEndKeys_.erase(keyId);
+        }
+
+        if (!keyEvent.isRelease() && handsFreeRequest_ && !handsFreeStopPending_
+            && keyEvent.inputContext() == voicePreeditInputContext_) {
+            if (repeat) return;
+            if (!echoflow::isVoiceInputAllowed(voicePreeditInputContext_->capabilityFlags())) {
+                cancelBoundVoiceSession();
+                return;
+            }
+            if (sendControlCommand("STOP_KEY " + std::to_string(handsFreeRequest_))) {
+                handsFreeStopPending_ = true;
+                consumedEndKeys_.insert(keyId);
+                keyEvent.filterAndAccept();
+            }
+            return;
+        }
+
+        if (key.sym() == FcitxKey_Control_R || key.sym() == FcitxKey_Alt_R
+            || key.sym() == FcitxKey_ISO_Level3_Shift) {
+            handleShortcutModifier(key.sym() == FcitxKey_Control_R
+                ? VoiceShortcut::RightCtrl : VoiceShortcut::RightAlt, keyEvent);
+            return;
+        }
+        if (!keyEvent.isRelease()) handsFreeTap_ = false;
+        if (!keyEvent.isRelease() && !key.isModifier()) {
+            if (deferredShortcut_ != VoiceShortcut::None) {
+                chordTimer_->setEnabled(false);
+                deferredShortcut_ = VoiceShortcut::None;
+            }
+            pendingKeyboardRequest_ = 0;
+            pendingKeyboardContext_ = nullptr;
+            sendFocusCommand("TYPED");
+            if (keyEvent.inputContext() == voicePreeditInputContext_
+                && (handsFreeStopPending_ || handsFreeFinalizing_)) {
+                // Let the input method own its preedit while the voice result is pending.
+                restoreVoicePreedit();
+                suppressVoicePreview_ = true;
+            } else if (hasBoundVoiceSession()) {
+                cancelBoundVoiceSession();
+            }
+        }
     }
 
     bool handleReadable(int fd, fcitx::IOEventFlags flags) {
@@ -424,9 +576,18 @@ private:
                 reply(peer, peerLen, "ERR no-eligible-input-context");
                 return;
             }
+            if (request.keyboardRequest && (request.keyboardRequest != pendingKeyboardRequest_
+                                            || ic != pendingKeyboardContext_)) {
+                reply(peer, peerLen, "ERR stale-keyboard-request");
+                return;
+            }
             // One service owns the control socket. A newer BEGIN can replace
             // a binding left behind when that service died without cancelling.
             clearVoicePreedit();
+            startingHandsFreeRequest_ = request.keyboardRequest && pendingHandsFree_
+                ? request.keyboardRequest : 0;
+            pendingKeyboardRequest_ = 0;
+            pendingKeyboardContext_ = nullptr;
             voiceGenerations_.begin(request.generation);
             activeVoiceGeneration_ = request.generation;
             clearedVoiceGeneration_ = 0;
@@ -434,6 +595,31 @@ private:
             voiceCommitAllowed_ = false;
             voicePreeditInputContext_ = ic;
             voicePreedit_.begin(ic->inputPanel());
+            reply(peer, peerLen, "OK");
+            return;
+        }
+        if (request.type == Request::Type::Recording) {
+            if ((!startingHandsFreeRequest_ && !handsFreeStopPending_)
+                || request.generation != activeVoiceGeneration_
+                || !voicePreeditInputContext_ || voicePreeditInputContext_ != focusedInputContext_
+                || !voicePreeditInputContext_->hasFocus()) {
+                reply(peer, peerLen, "ERR stale-hands-free-recording");
+                return;
+            }
+            if (startingHandsFreeRequest_) {
+                handsFreeRequest_ = std::exchange(startingHandsFreeRequest_, 0);
+            }
+            handsFreeStopPending_ = false;
+            reply(peer, peerLen, "OK");
+            return;
+        }
+        if (request.type == Request::Type::Finishing) {
+            if (request.generation == activeVoiceGeneration_) {
+                handsFreeRequest_ = 0;
+                startingHandsFreeRequest_ = 0;
+                handsFreeStopPending_ = false;
+                handsFreeFinalizing_ = true;
+            }
             reply(peer, peerLen, "OK");
             return;
         }
@@ -489,10 +675,14 @@ private:
                 reply(peer, peerLen, "ERR input-context-changed");
                 return;
             }
+            lastPreeditRevision_ = request.revision;
+            if (suppressVoicePreview_) {
+                reply(peer, peerLen, "OK");
+                return;
+            }
             const bool inlinePreedit = ic->isPreeditEnabled()
                 && ic->capabilityFlags().test(fcitx::CapabilityFlag::Preedit);
             voicePreedit_.update(ic->inputPanel(), request.text, inlinePreedit);
-            lastPreeditRevision_ = request.revision;
             ic->updatePreedit();
             ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
             reply(peer, peerLen, "OK");
@@ -556,18 +746,26 @@ private:
         }
     }
 
-    void clearVoicePreedit(bool releaseTarget = true) {
-        if (!voicePreeditInputContext_) {
-            return;
-        }
+    void resetHandsFreeSession() {
+        handsFreeRequest_ = 0;
+        startingHandsFreeRequest_ = 0;
+        handsFreeStopPending_ = false;
+        handsFreeFinalizing_ = false;
+        suppressVoicePreview_ = false;
+    }
+
+    void restoreVoicePreedit() {
         auto *ic = voicePreeditInputContext_;
-        if (voicePreedit_.restore(ic->inputPanel())) {
+        if (ic && voicePreedit_.restore(ic->inputPanel())) {
             ic->updatePreedit();
             ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
         }
-        if (releaseTarget) {
-            voicePreeditInputContext_ = nullptr;
-        }
+    }
+
+    void clearVoicePreedit(bool releaseTarget = true) {
+        resetHandsFreeSession();
+        restoreVoicePreedit();
+        if (releaseTarget) voicePreeditInputContext_ = nullptr;
     }
 
     void reply(const sockaddr_un &peer, socklen_t peerLen,
@@ -583,7 +781,25 @@ private:
 
     fcitx::Instance *instance_ = nullptr;
     echoflow::CommitSocket commitSocket_;
-    bool rightCtrlDown_ = false;
+    echoflow::VoiceShortcuts shortcuts_;
+    VoiceShortcut deferredShortcut_ = VoiceShortcut::None;
+    unsigned pressedShortcuts_ = 0;
+    bool shortcutTriggered_ = false;
+    bool handsFreeTap_ = false;
+    bool consumeRightAltRelease_ = false;
+    bool handsFreeStopPending_ = false;
+    bool handsFreeFinalizing_ = false;
+    bool suppressVoicePreview_ = false;
+    bool pendingHandsFree_ = false;
+    std::uint64_t lastKeyboardRequest_ = 0;
+    std::uint64_t pendingKeyboardRequest_ = 0;
+    std::uint64_t holdRequest_ = 0;
+    std::uint64_t startingHandsFreeRequest_ = 0;
+    std::uint64_t handsFreeRequest_ = 0;
+    fcitx::InputContext *pendingKeyboardContext_ = nullptr;
+    fcitx::InputContext *keyboardGestureContext_ = nullptr;
+    std::set<int> consumedEndKeys_;
+    std::unique_ptr<fcitx::EventSourceTime> chordTimer_;
     // program name -> monotonic timestamp of its first FOCUS in this run.
     std::map<std::string, int64_t> hintedPrograms_;
     std::map<std::string, int> liveInputContexts_;

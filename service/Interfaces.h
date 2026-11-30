@@ -52,6 +52,14 @@ public:
     {
         return {true, "OK"};
     }
+    virtual std::pair<bool, std::string> beginKeyboardVoiceSession(
+        std::uint64_t generation, std::uint64_t request)
+    {
+        (void)request;
+        return beginVoiceSession(generation);
+    }
+    virtual bool confirmHandsFreeRecording(std::uint64_t) { return true; }
+    virtual void finishHandsFreeRecording(std::uint64_t) {}
     virtual std::pair<bool, std::string> cancelVoiceSession(std::uint64_t generation)
     {
         return clearPreedit(generation);

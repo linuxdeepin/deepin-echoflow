@@ -33,6 +33,7 @@ private slots:
     void initTestCase();
     void downloadButtonKeepsItsLabel();
     void polishRequiresInstalledModel();
+    void keyboardShortcutPickersAvoidConflicts();
     void uninstallSelectedModel_data();
     void uninstallSelectedModel();
 
@@ -129,6 +130,35 @@ void TestModelUninstall::polishRequiresInstalledModel() {
     QVERIFY(!checkBox->isEnabled());
     QVERIFY(!checkBox->isChecked());
     QVERIFY(!enabled->value().toBool());
+}
+
+void TestModelUninstall::keyboardShortcutPickersAvoidConflicts() {
+    auto *settings = EchoFlowSettings::instance();
+    SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+    QComboBox *holdPicker = nullptr;
+    QComboBox *handsFreePicker = nullptr;
+    const auto ctrl = QStringLiteral("right_ctrl");
+    const auto alt = QStringLiteral("right_alt");
+    const auto none = QStringLiteral("none");
+    for (auto *picker : dialog.findChildren<QComboBox*>()) {
+        if (picker->findData(alt) < 0) continue;
+        if (picker->currentData() == ctrl) holdPicker = picker;
+        if (picker->currentData() == none) handsFreePicker = picker;
+    }
+    QVERIFY(holdPicker && handsFreePicker);
+    QCOMPARE(handsFreePicker->findData(ctrl), -1);
+    holdPicker->setCurrentIndex(holdPicker->findData(alt));
+    QCOMPARE(handsFreePicker->findData(alt), -1);
+    QVERIFY(handsFreePicker->findData(ctrl) >= 0);
+    handsFreePicker->setCurrentIndex(handsFreePicker->findData(ctrl));
+    QCOMPARE(holdPicker->findData(ctrl), -1);
+
+    const auto persisted = readVoiceShortcuts(settings->configPath().toStdString());
+    QCOMPARE(persisted.hold, VoiceShortcut::RightAlt);
+    QCOMPARE(persisted.handsFree, VoiceShortcut::RightCtrl);
+    settings->dsettings()->reset();
+    QCOMPARE(holdPicker->currentData().toString(), ctrl);
+    QCOMPARE(handsFreePicker->currentData().toString(), none);
 }
 
 void TestModelUninstall::uninstallSelectedModel_data() {

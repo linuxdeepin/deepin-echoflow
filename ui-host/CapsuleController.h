@@ -49,6 +49,7 @@ public:
     QVariantList audioLevels() const { return audioLevels_; }
     QString recordingDuration() const;
     void setHintTimeout(int milliseconds);
+    void setShortcutHint(QString text);
 
 public slots:
     void setPersistent(bool persistent);
@@ -126,6 +127,7 @@ private:
     bool hintRequested_ = false;
     bool hintVisible_ = false;
     QString hintText_;
+    QString shortcutHint_;
     QPoint hintPosition_;
     QTimer placementTimer_;
     QTimer hintTimer_;

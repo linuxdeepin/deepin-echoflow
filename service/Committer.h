@@ -15,6 +15,10 @@ class Committer : public ICommitter {
 public:
     explicit Committer(std::filesystem::path fcitxSocket);
     std::pair<bool, std::string> beginVoiceSession(std::uint64_t generation) override;
+    std::pair<bool, std::string> beginKeyboardVoiceSession(
+        std::uint64_t generation, std::uint64_t request) override;
+    bool confirmHandsFreeRecording(std::uint64_t generation) override;
+    void finishHandsFreeRecording(std::uint64_t generation) override;
     std::pair<bool, std::string> cancelVoiceSession(std::uint64_t generation) override;
     std::pair<bool, std::string> commitText(const std::string& text) override;
     std::pair<bool, std::string> commitText(

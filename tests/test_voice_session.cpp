@@ -775,6 +775,9 @@ private slots:
     void directlyNotifiedBlurCancelsWithoutRelayingFocus();
     void startOnlyStartsFromIdle();
     void stopOnlyFinalizesRecording();
+    void keyboardStopOnlyFinalizesMatchingRecording();
+    void handsFreeConfirmationFailureCancelsRecording();
+    void handsFreeStopCanRetryAfterFinalizationLaunchFailure();
     void secondCtrlStopsTranscribesAndCommits();
     void transcribeExceptionReturnsToIdle();
     void polisherRewritesTextBeforeCommit();
@@ -1020,6 +1023,118 @@ void TestVoiceSession::stopOnlyFinalizesRecording()
 
     QCOMPARE(QString::fromStdString(session.handleCommand("STOP")), QStringLiteral("IDLE"));
     QCOMPARE(recorder.starts(), 1);
+}
+
+namespace {
+
+struct KeyboardCommitter : FakeCommitter {
+    std::uint64_t request = 0;
+    std::uint64_t generation = 0;
+    std::uint64_t confirmedGeneration = 0;
+    std::uint64_t finishedGeneration = 0;
+    bool acceptConfirmation = true;
+    int confirmations = 0;
+
+    std::pair<bool, std::string> beginKeyboardVoiceSession(std::uint64_t session, std::uint64_t token) override
+    {
+        generation = session;
+        request = token;
+        return {true, "OK"};
+    }
+
+    bool confirmHandsFreeRecording(std::uint64_t session) override
+    {
+        confirmedGeneration = session;
+        ++confirmations;
+        return acceptConfirmation;
+    }
+
+    void finishHandsFreeRecording(std::uint64_t session) override
+    {
+        finishedGeneration = session;
+    }
+};
+
+} // namespace
+
+void TestVoiceSession::keyboardStopOnlyFinalizesMatchingRecording()
+{
+    FakeRecorder recorder;
+    FakeAsr asr;
+    KeyboardCommitter committer;
+    FakeUi ui;
+    auto session = makeSession(recorder, asr, committer, ui);
+
+    QCOMPARE(session.handleCommand("START_HANDS_FREE 0"), "ERR invalid-recording-request");
+    QCOMPARE(session.handleCommand("START"), "RECORDING");
+    QCOMPARE(session.handleCommand("START_HANDS_FREE 42"), "RECORDING");
+    QCOMPARE(session.handleCommand("STOP_KEY 42"), "RECORDING");
+    QCOMPARE(committer.confirmedGeneration, std::uint64_t(0));
+    session.handleCommand("CANCEL");
+
+    QCOMPARE(session.handleCommand("START_HANDS_FREE 43"), "RECORDING");
+    QCOMPARE(committer.request, std::uint64_t(43));
+    QVERIFY(committer.generation != 0);
+    QCOMPARE(committer.confirmedGeneration, committer.generation);
+    QCOMPARE(session.handleCommand("START_MOUSE 43"), "RECORDING");
+    QCOMPARE(session.handleCommand("STOP_MOUSE 43"), "RECORDING");
+    QCOMPARE(session.handleCommand("CANCEL_MOUSE 43"), "RECORDING");
+    QCOMPARE(session.handleCommand("STOP_KEY 42"), "RECORDING");
+    QCOMPARE(session.handleCommand("STOP_KEY 43"), "TRANSCRIBING");
+    QCOMPARE(committer.finishedGeneration, committer.generation);
+    QTRY_COMPARE(session.state(), SessionState::Idle);
+    QCOMPARE(committer.texts(), std::vector<std::string>{"hello"});
+
+    QCOMPARE(session.handleCommand("START_KEY_HOLD 44"), "RECORDING");
+    QCOMPARE(committer.request, std::uint64_t(44));
+    QVERIFY(committer.confirmedGeneration != committer.generation);
+    QCOMPARE(session.handleCommand("STOP_KEY 43"), "RECORDING");
+    QCOMPARE(session.handleCommand("STOP_KEY 44"), "TRANSCRIBING");
+    QTRY_COMPARE(session.state(), SessionState::Idle);
+
+    QCOMPARE(session.handleCommand("START_MOUSE 45"), "RECORDING");
+    QCOMPARE(session.handleCommand("STOP_KEY 45"), "RECORDING");
+    QCOMPARE(session.handleCommand("CANCEL_MOUSE 46"), "RECORDING");
+    QCOMPARE(session.handleCommand("CANCEL_MOUSE 45"), "CANCELLED");
+    QCOMPARE(session.state(), SessionState::Idle);
+}
+
+void TestVoiceSession::handsFreeStopCanRetryAfterFinalizationLaunchFailure()
+{
+    FakeLivePipeline pipeline;
+    KeyboardCommitter committer;
+    FakeUi ui;
+    int attempts = 0;
+    VoiceSession session(Config{}, pipeline, committer, ui, [&](std::function<void()> finish) {
+        if (++attempts == 1) {
+            throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+        }
+        return std::thread(std::move(finish));
+    });
+    QCOMPARE(session.handleCommand("START_HANDS_FREE 55"), "RECORDING");
+    QVERIFY(session.handleCommand("STOP_KEY 55").rfind("ERR ", 0) == 0);
+    QCOMPARE(session.state(), SessionState::Recording);
+    QCOMPARE(committer.confirmations, 2);
+    QCOMPARE(committer.confirmedGeneration, committer.generation);
+    QCOMPARE(session.handleCommand("STOP_KEY 55"), "TRANSCRIBING");
+    QTRY_COMPARE(session.state(), SessionState::Idle);
+}
+
+void TestVoiceSession::handsFreeConfirmationFailureCancelsRecording()
+{
+    FakeRecorder recorder;
+    FakeAsr asr;
+    KeyboardCommitter committer;
+    committer.acceptConfirmation = false;
+    FakeUi ui;
+    auto session = makeSession(recorder, asr, committer, ui);
+
+    QCOMPARE(session.handleCommand("START_HANDS_FREE 51"), "ERR hands-free-confirmation-failed");
+    QCOMPARE(session.state(), SessionState::Idle);
+    QCOMPARE(recorder.starts(), 1);
+    QCOMPARE(recorder.stops(), 1);
+    QVERIFY(committer.texts().empty());
+    QCOMPARE(session.handleCommand("STOP_KEY 51"), "IDLE");
 }
 
 void TestVoiceSession::secondCtrlStopsTranscribesAndCommits()

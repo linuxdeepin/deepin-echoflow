@@ -9,4 +9,4 @@ Enabled=True
 
 [Addon/Description]
 Name=EchoFlow voice input bridge
-Comment=Captures input focus and long Ctrl hold events for EchoFlow.
+Comment=Handles input focus and voice recording shortcuts for EchoFlow.

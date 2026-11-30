@@ -85,7 +85,9 @@ private:
     void setAudioLevelAccepting(bool accepting);
     void shutdownAudioLevelCallback();
     static void publishPartial(const std::shared_ptr<PartialCallbackState>& state);
-    std::string startRecording();
+    enum class RecordingSource { Manual, KeyboardHold, HandsFree, MouseHold };
+    std::string startRecording(RecordingSource source = RecordingSource::Manual,
+                               std::uint64_t request = 0);
     std::string startFinalization();
     void finalize(std::uint64_t generation);
     std::string polishText(const std::string& text);
@@ -119,6 +121,8 @@ private:
     std::thread finalizationWorker_;
     std::uint64_t nextGeneration_ = 0;
     std::uint64_t runningGeneration_ = 0;
+    RecordingSource recordingSource_ = RecordingSource::Manual;
+    std::uint64_t recordingRequest_ = 0;
     bool finalizationRunning_ = false;
     bool finalizationStartPublished_ = false;
     bool commitClaimed_ = false;

@@ -192,6 +192,14 @@ bool EchoFlowSettings::init(const QString &configPath) {
     backend_ = new Dtk::Core::QSettingBackend(configPath_);
     dsettings_->setBackend(backend_);
     refreshModelNameItems();
+    refreshKeyboardShortcutItems();
+    const auto updateShortcuts = [this](const QString &key, const QVariant &) {
+        if (key == QLatin1String(kKeyboardHoldKey) || key == QLatin1String(kKeyboardHandsFreeKey)) {
+            refreshKeyboardShortcutItems();
+            sync();
+        }
+    };
+    connect(dsettings_, &Dtk::Core::DSettings::valueChanged, this, updateShortcuts);
 
     return true;
 }
@@ -208,6 +216,47 @@ void EchoFlowSettings::sync() {
     if (dsettings_) {
         dsettings_->sync();
     }
+}
+
+QString voiceShortcutLabel(VoiceShortcut shortcut) {
+    switch (shortcut) {
+    case VoiceShortcut::RightCtrl: return QObject::tr("Right Ctrl");
+    case VoiceShortcut::RightAlt: return QObject::tr("Right Alt");
+    case VoiceShortcut::Both: return QObject::tr("Right Alt + Right Ctrl");
+    case VoiceShortcut::None: return QObject::tr("None");
+    }
+    return {};
+}
+
+VoiceShortcuts EchoFlowSettings::keyboardShortcuts() const {
+    const auto hold = dsettings_->value(QLatin1String(kKeyboardHoldKey)).toString();
+    const auto handsFree = dsettings_->value(QLatin1String(kKeyboardHandsFreeKey)).toString();
+    VoiceShortcuts result;
+    result.hold = voiceShortcutFromId(hold.toStdString(), result.hold);
+    result.handsFree = voiceShortcutFromId(handsFree.toStdString(), result.handsFree);
+    if (result.hold == result.handsFree) result.handsFree = VoiceShortcut::None;
+    return result;
+}
+
+void EchoFlowSettings::refreshKeyboardShortcutItems() {
+    const auto shortcuts = keyboardShortcuts();
+    const auto refresh = [this](const char *key, VoiceShortcut current, VoiceShortcut other) {
+        const auto name = QString::fromLatin1(key);
+        const auto id = QString::fromLatin1(kVoiceShortcutIds[static_cast<unsigned>(current)]);
+        auto option = dsettings_->option(name);
+        if (option->value().toString() != id) option->setValue(id);
+        QStringList keys;
+        QStringList names;
+        for (unsigned i = 0; i < kVoiceShortcutIds.size(); ++i) {
+            const auto shortcut = static_cast<VoiceShortcut>(i);
+            if (shortcut != VoiceShortcut::None && shortcut == other) continue;
+            keys << QString::fromLatin1(kVoiceShortcutIds[i]);
+            names << voiceShortcutLabel(shortcut);
+        }
+        setComboBoxItems(dsettings_, name, keys, names);
+    };
+    refresh(kKeyboardHoldKey, shortcuts.hold, shortcuts.handsFree);
+    refresh(kKeyboardHandsFreeKey, shortcuts.handsFree, shortcuts.hold);
 }
 
 void EchoFlowSettings::populateComboBoxes() {

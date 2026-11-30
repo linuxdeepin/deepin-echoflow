@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "VoiceShortcuts.h"
+
 #include <filesystem>
 
 #include <QObject>
@@ -22,6 +24,8 @@ namespace echoflow {
 
 struct ModelEntry;
 
+QString voiceShortcutLabel(VoiceShortcut shortcut);
+
 class EchoFlowSettings : public QObject {
     Q_OBJECT
 public:
@@ -31,6 +35,7 @@ public:
     QString configPath() const;
     Dtk::Core::DSettings *dsettings() const;
     void sync();
+    VoiceShortcuts keyboardShortcuts() const;
 
     // Rebuild model choices from disk and keep the current recognition selection visible.
     void refreshModelNameItems();
@@ -42,6 +47,7 @@ private:
     ~EchoFlowSettings() override;
 
     void populateComboBoxes();
+    void refreshKeyboardShortcutItems();
     static void setComboBoxItems(Dtk::Core::DSettings *settings,
                                  const QString &path,
                                  const QStringList &items);

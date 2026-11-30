@@ -14,6 +14,7 @@ find_package(Fcitx5Core REQUIRED)
 find_package(Fcitx5Utils REQUIRED)
 
 add_library(deepin-echoflow MODULE deepin-echoflow.cpp)
+target_include_directories(deepin-echoflow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../service)
 target_link_libraries(deepin-echoflow PRIVATE Fcitx5::Core Fcitx5::Utils)
 set_target_properties(deepin-echoflow PROPERTIES PREFIX "lib")
 
