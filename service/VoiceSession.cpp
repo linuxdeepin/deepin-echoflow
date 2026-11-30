@@ -7,6 +7,7 @@
 #include "StreamingTextPolisher.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -383,6 +384,32 @@ std::string VoiceSession::handleCommand(const std::string& command)
         return phaseName(currentState);
     }
 
+    if (verb == "START_KEY_HOLD" || verb == "START_HANDS_FREE" || verb == "STOP_KEY"
+        || verb == "START_MOUSE" || verb == "STOP_MOUSE" || verb == "CANCEL_MOUSE") {
+        std::uint64_t request = 0;
+        const auto end = argument.data() + argument.size();
+        const auto parsed = std::from_chars(argument.data(), end, request);
+        if (parsed.ec != std::errc() || parsed.ptr != end || request == 0) {
+            return "ERR invalid-recording-request";
+        }
+        const auto currentState = state();
+        if (verb == "STOP_KEY" || verb == "STOP_MOUSE" || verb == "CANCEL_MOUSE") {
+            const bool sourceMatches = verb == "STOP_KEY"
+                ? (recordingSource_ == RecordingSource::KeyboardHold
+                   || recordingSource_ == RecordingSource::HandsFree)
+                : recordingSource_ == RecordingSource::MouseHold;
+            if (sourceMatches && request == recordingRequest_
+                && currentState == SessionState::Recording) {
+                return verb == "CANCEL_MOUSE" ? cancelActiveSession() : startFinalization();
+            }
+        } else if (currentState == SessionState::Idle) {
+            const auto source = verb == "START_MOUSE" ? RecordingSource::MouseHold
+                : verb == "START_KEY_HOLD" ? RecordingSource::KeyboardHold : RecordingSource::HandsFree;
+            return startRecording(source, request);
+        }
+        return phaseName(currentState);
+    }
+
     if (verb == "STOP") {
         if (state() == SessionState::Recording) {
             return startFinalization();
@@ -418,8 +445,9 @@ std::string VoiceSession::handleCommand(const std::string& command)
     return "ERR unknown-command";
 }
 
-std::string VoiceSession::startRecording()
+std::string VoiceSession::startRecording(RecordingSource source, std::uint64_t request)
 {
+    const bool keyboard = source == RecordingSource::KeyboardHold || source == RecordingSource::HandsFree;
     std::error_code modelError;
     if (!cfg_.crispModelPath.empty()
         && !std::filesystem::exists(cfg_.crispModelPath, modelError) && !modelError) {
@@ -450,7 +478,8 @@ std::string VoiceSession::startRecording()
     // Bind the current eligible input context before opening the microphone.
     std::string beginError;
     try {
-        const auto [ok, detail] = committer_.beginVoiceSession(generation);
+        const auto [ok, detail] = keyboard ? committer_.beginKeyboardVoiceSession(generation, request)
+                                           : committer_.beginVoiceSession(generation);
         if (!ok) beginError = detail.empty() ? "voice session begin rejected" : detail;
     } catch (const std::exception& e) {
         beginError = e.what();
@@ -502,6 +531,20 @@ std::string VoiceSession::startRecording()
         finalizationStartPublished_ = false;
         phaseVersion = setStateLocked(SessionState::Recording);
     }
+    recordingSource_ = source;
+    recordingRequest_ = request;
+    if (source == RecordingSource::HandsFree) {
+        bool confirmed = false;
+        try {
+            confirmed = committer_.confirmHandsFreeRecording(generation);
+        } catch (const std::exception& error) {
+            log(std::string("hands-free confirmation failed: ") + error.what());
+        }
+        if (!confirmed) {
+            cancelActiveSession();
+            return "ERR hands-free-confirmation-failed";
+        }
+    }
     publishPhase(SessionState::Recording, phaseVersion);
     setAudioLevelAccepting(true);
     setPartialTextAccepting(true);
@@ -541,12 +584,31 @@ std::string VoiceSession::startFinalization()
 
     if (!launchError.empty()) {
         log("voice finalization launch failed: " + launchError);
+        if (recordingSource_ == RecordingSource::HandsFree) {
+            bool rearmed = false;
+            try {
+                rearmed = committer_.confirmHandsFreeRecording(generation);
+            } catch (const std::exception& error) {
+                log(std::string("hands-free retry notification failed: ") + error.what());
+            }
+            if (!rearmed) {
+                cancelActiveSession();
+                return "ERR " + launchError;
+            }
+        }
         publishPhase(SessionState::Recording, phaseVersion);
         return "ERR " + launchError;
     }
 
     setAudioLevelAccepting(false);
     setPartialTextAccepting(false, true);
+    if (recordingSource_ == RecordingSource::HandsFree) {
+        try {
+            committer_.finishHandsFreeRecording(generation);
+        } catch (const std::exception& error) {
+            log(std::string("hands-free finish notification failed: ") + error.what());
+        }
+    }
     publishPhase(SessionState::Transcribing, phaseVersion);
     {
         std::lock_guard<std::mutex> lock(mutex_);

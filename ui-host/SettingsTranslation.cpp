@@ -36,6 +36,8 @@ void generateSettingsTranslate() {
     use(QObject::tr("Channels"));
     use(QObject::tr("Sample format"));
     use(QObject::tr("Interaction"));
+    use(QObject::tr("Hold-to-talk shortcut"));
+    use(QObject::tr("Hands-free shortcut"));
     use(QObject::tr("Press and hold the left mouse button in a text field to talk"));
     use(QObject::tr("Show a voice hint when a text field gains focus"));
     use(QObject::tr("Advanced Settings"));

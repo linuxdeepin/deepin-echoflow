@@ -158,6 +158,18 @@
           "name": "Interaction",
           "options": [
             {
+              "key": "keyboard_hold",
+              "name": "Hold-to-talk shortcut",
+              "type": "shortcutpicker",
+              "default": "right_ctrl"
+            },
+            {
+              "key": "keyboard_hands_free",
+              "name": "Hands-free shortcut",
+              "type": "shortcutpicker",
+              "default": "none"
+            },
+            {
               "key": "long_press_to_talk",
               "text": "Press and hold the left mouse button in a text field to talk",
               "type": "checkbox",

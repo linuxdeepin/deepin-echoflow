@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -29,6 +30,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <QSocketNotifier>
 #include <QStandardPaths>
 #include <QString>
@@ -326,7 +328,25 @@ int main(int argc, char **argv) {
 
     updateLegacyUserAutostart();
 
-    const QString configPath = parser.value(configOption);
+    const QString configPath = QFileInfo(parser.value(configOption)).absoluteFilePath();
+    const QString shortcutOverride = QString::fromStdString(
+        echoflow::voiceShortcutOverridePath(runtimeDir()).string());
+    const bool customConfig = parser.isSet(configOption);
+    const auto removeShortcutOverride = qScopeGuard([&] {
+        if (customConfig) QFile::remove(shortcutOverride);
+    });
+    if (customConfig) {
+        QSaveFile file(shortcutOverride);
+        const auto record = QByteArray::number(getpid()) + '\n' + QFile::encodeName(configPath);
+        if (!file.open(QIODevice::WriteOnly)
+            || !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+            || file.write(record) != record.size() || !file.commit()) {
+            qCritical("failed to publish the custom voice shortcut configuration");
+            return 1;
+        }
+    } else {
+        QFile::remove(shortcutOverride);
+    }
     if (!echoflow::EchoFlowSettings::instance()->init(configPath)) {
         QMessageBox::critical(nullptr, QStringLiteral("EchoFlow"),
                               QObject::tr("Failed to load the settings schema."));
@@ -399,12 +419,22 @@ int main(int argc, char **argv) {
                              controller.setLongPressHint(active);
                          });
     }
-    QObject::connect(&longPress, &LongPressDetector::holdStarted, &app,
-                     [wakeupPath] { sendControlCommand(wakeupPath, "START"); });
+    std::uint64_t mouseRequest = 0;
+    QObject::connect(&longPress, &LongPressDetector::holdStarted, &app, [&] {
+        mouseRequest = std::chrono::steady_clock::now().time_since_epoch().count();
+        if (!sendControlCommand(wakeupPath, "START_MOUSE " + std::to_string(mouseRequest))) {
+            mouseRequest = 0;
+        }
+    });
+    const auto endMouseHold = [&](const char *command) {
+        if (const auto request = std::exchange(mouseRequest, 0)) {
+            sendControlCommand(wakeupPath, command + std::to_string(request));
+        }
+    };
     QObject::connect(&longPress, &LongPressDetector::holdFinished, &app,
-                     [wakeupPath] { sendControlCommand(wakeupPath, "STOP"); });
+                     [&] { endMouseHold("STOP_MOUSE "); });
     QObject::connect(&longPress, &LongPressDetector::holdCancelled, &app,
-                     [wakeupPath] { sendControlCommand(wakeupPath, "CANCEL"); });
+                     [&] { endMouseHold("CANCEL_MOUSE "); });
 
     auto *interactionSettings = echoflow::EchoFlowSettings::instance()->dsettings();
     const auto interactionEnabled = [interactionSettings](const QString &key) {
@@ -425,9 +455,25 @@ int main(int argc, char **argv) {
         longPress.setEnabled(longPressActive);
         controller.setLongPressHint(longPressActive);
         controller.setFocusHintEnabled(interactionEnabled(focusHintKey));
+        const auto shortcuts = echoflow::EchoFlowSettings::instance()->keyboardShortcuts();
+        using echoflow::VoiceShortcut;
+        if (shortcuts.hold == VoiceShortcut::RightCtrl && shortcuts.handsFree == VoiceShortcut::None) {
+            controller.setShortcutHint({});
+        } else if (shortcuts.handsFree != VoiceShortcut::None) {
+            controller.setShortcutHint(QObject::tr("Press %1 to start speaking")
+                .arg(echoflow::voiceShortcutLabel(shortcuts.handsFree)));
+        } else if (shortcuts.hold != VoiceShortcut::None) {
+            controller.setShortcutHint(QObject::tr("Hold %1 to talk")
+                .arg(echoflow::voiceShortcutLabel(shortcuts.hold)));
+        } else {
+            controller.setShortcutHint(longPressActive ? QObject::tr("Hold the left mouse button to talk")
+                                                        : QStringLiteral(""));
+        }
     };
     if (interactionSettings) {
-        for (const QString &key : {longPressKey, focusHintKey}) {
+        for (const QString &key : {longPressKey, focusHintKey,
+                                  QString::fromLatin1(echoflow::kKeyboardHoldKey),
+                                  QString::fromLatin1(echoflow::kKeyboardHandsFreeKey)}) {
             if (auto option = interactionSettings->option(key)) {
                 QObject::connect(option.data(), &Dtk::Core::DSettingsOption::valueChanged,
                                  &app, applyInteractionSettings);
@@ -477,7 +523,12 @@ int main(int argc, char **argv) {
             settingsChanged = false;
             settingsDialog = new echoflow::SettingsDialog(settings, controlPath);
             QObject::connect(settings, &Dtk::Core::DSettings::valueChanged,
-                             settingsDialog, [&settingsChanged] { settingsChanged = true; });
+                             settingsDialog, [&settingsChanged](const QString &key) {
+                                 if (key != QLatin1String(echoflow::kKeyboardHoldKey)
+                                     && key != QLatin1String(echoflow::kKeyboardHandsFreeKey)) {
+                                     settingsChanged = true;
+                                 }
+                             });
             settingsDialog->setAttribute(Qt::WA_DeleteOnClose);
             QObject::connect(settingsDialog, &echoflow::SettingsDialog::usageGuideRequested,
                              guideAction, &QAction::trigger);

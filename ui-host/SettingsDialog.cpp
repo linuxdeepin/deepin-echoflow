@@ -44,7 +44,7 @@ const ModelEntry* entryForOption(Dtk::Core::DSettingsOption* opt) {
     return nullptr;
 }
 
-Dtk::Widget::DComboBox* createModelPicker(Dtk::Core::DSettingsOption* option) {
+Dtk::Widget::DComboBox* createSettingsPicker(Dtk::Core::DSettingsOption* option) {
     auto* picker = new Dtk::Widget::DComboBox;
     const auto refresh = [picker, option] {
         // Rebuilding the choices must not write a transient empty selection to settings.
@@ -134,7 +134,16 @@ SettingsDialog::SettingsDialog(Dtk::Core::DSettings *settings, const QString &co
                 return {};
             }
             auto* name = new QLabel(QObject::tr("Model"));
-            auto* picker = createModelPicker(option);
+            auto* picker = createSettingsPicker(option);
+            name->setBuddy(picker);
+            return {name, picker};
+        });
+    factory->registerWidget(QStringLiteral("shortcutpicker"),
+        [](QObject* obj) -> QPair<QWidget*, QWidget*> {
+            auto* option = qobject_cast<Dtk::Core::DSettingsOption*>(obj);
+            if (!option) return {};
+            auto* picker = createSettingsPicker(option);
+            auto* name = new QLabel(QObject::tr(option->name().toUtf8().constData()));
             name->setBuddy(picker);
             return {name, picker};
         });
