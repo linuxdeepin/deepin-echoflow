@@ -10,7 +10,8 @@
 namespace echoflow {
 namespace {
 constexpr double kPi = 3.14159265358979323846;
-constexpr std::array<double, 8> kBandEdges{80, 200, 400, 800, 1600, 2600, 4000, 7600};
+constexpr std::array<double, kAudioWaveformBarCount + 1> kBandEdges{
+    80, 140, 220, 350, 550, 850, 1300, 1900, 2800, 4100, 7600};
 }
 
 AudioSpectrum::AudioSpectrum(int sampleRate, size_t frames, size_t channels)

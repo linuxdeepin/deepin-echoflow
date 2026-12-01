@@ -388,10 +388,13 @@ private:
 
     void startShortcut(VoiceShortcut shortcut) {
         if (shortcut == VoiceShortcut::None) return;
-        auto *ic = focusedInputContext_;
-        if (!ic || !ic->hasFocus() || !echoflow::isVoiceInputAllowed(ic->capabilityFlags())) return;
         const bool handsFree = shortcut == shortcuts_.handsFree;
-        if (!handsFree && shortcut != shortcuts_.hold) return;
+        if (shortcut != shortcuts_.hold && !handsFree) return;
+        auto *ic = focusedInputContext_;
+        if (!ic || !ic->hasFocus() || !echoflow::isVoiceInputAllowed(ic->capabilityFlags())) {
+            sendFocusCommand("INPUT_FIELD_REQUIRED");
+            return;
+        }
         lastKeyboardRequest_ = std::max(lastKeyboardRequest_ + 1, fcitx::now(CLOCK_MONOTONIC));
         const auto request = lastKeyboardRequest_;
         const char *command = handsFree ? "START_HANDS_FREE " : "START_KEY_HOLD ";

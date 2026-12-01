@@ -273,13 +273,15 @@ void TestUiNotifier::capturedWindowReachesWaveformInOneUpdate()
     meter.append(window.data(), window.size());
     QTRY_COMPARE(spy.count(), 1);
     const auto bars = controller.audioLevels();
+    QVERIFY(bars.size() == 10);
     QVERIFY(bars[0].toDouble() < 0.01);
-    QVERIFY(bars[6].toDouble() < 0.01);
-    QVERIFY(bars[4].toDouble() > bars[1].toDouble() * 2);
-    QVERIFY(bars[1].toDouble() > 0.1);
+    QVERIFY(bars[9].toDouble() < 0.01);
+    QVERIFY(bars[7].toDouble() > bars[2].toDouble() * 2);
+    QVERIFY(bars[2].toDouble() > 0.1);
     session.handleCommand("CANCEL");
     QTRY_VERIFY(controller.idle());
-    QCOMPARE(controller.audioLevels(), (QVariantList{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}));
+    QCOMPARE(controller.audioLevels(), (QVariantList{0.0, 0.0, 0.0, 0.0, 0.0,
+                                            0.0, 0.0, 0.0, 0.0, 0.0}));
 }
 
 void TestUiNotifier::sendsDatagram()

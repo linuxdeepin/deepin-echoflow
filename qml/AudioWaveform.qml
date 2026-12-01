@@ -5,15 +5,18 @@ import QtQuick 2.15
 
 Item {
     id: root
-    property var levels: [0, 0, 0, 0, 0, 0, 0]
+    property var levels: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     property bool active: false
     property bool animate: true
+    property bool dotMode: false
     property color color: "#0081ff"
-    readonly property int barCount: 7
-    readonly property int barWidth: 3
-    readonly property int barSpacing: 3
-    implicitWidth: barCount * barWidth + (barCount - 1) * barSpacing
-    implicitHeight: 24
+    readonly property int barCount: 10
+    readonly property int barWidth: 2
+    readonly property real barSpacing: 4
+    // The ten 2px columns at 6px pitch occupy 56px; the Sketch
+    // symbol frame reserves one trailing pixel for its 57px layout width.
+    implicitWidth: barCount * (barWidth + barSpacing) - barSpacing + 1
+    implicitHeight: 18
 
     Repeater {
         model: root.barCount
@@ -22,8 +25,9 @@ Item {
             required property int index
             objectName: "audioBar" + index
             readonly property real level: {
-                if (!root.active || root.levels.length === 0) return 0
-                // Resample older five-column senders within the same frame.
+                if (root.levels.length === 0) return 0
+                // Legacy senders may provide fewer bands; current service sends one
+                // independent value per displayed bar.
                 var position = index * (root.levels.length - 1) / (root.barCount - 1)
                 var left = Math.floor(position)
                 var right = Math.min(left + 1, root.levels.length - 1)
@@ -38,7 +42,7 @@ Item {
             // current frame's relative amplitudes when converting to pixels.
             property real displayedLevel: 0
             property bool ready: false
-            height: root.barWidth + (root.height - root.barWidth) * displayedLevel
+            height: root.dotMode ? root.barWidth : root.barWidth + (root.height - root.barWidth) * displayedLevel
             radius: width / 2
             color: root.color
 

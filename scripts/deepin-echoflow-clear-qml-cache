@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Hualet Wang
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+
+cache_home=${XDG_CACHE_HOME:-}
+if [[ -z "$cache_home" ]]; then
+    [[ -n "${HOME:-}" ]] || exit 0
+    cache_home="$HOME/.cache"
+fi
+# XDG_CACHE_HOME is required to be absolute. Ignore invalid inherited values
+# rather than ever constructing a removal path relative to the working dir.
+[[ "$cache_home" == /* ]] || exit 0
+
+# Qt derives CacheLocation from OrganizationName=deepin and
+# ApplicationName=deepin-echoflow-ui. Clear it and stale paths from earlier
+# builds that used different application metadata.
+cache_dirs=(
+    "${cache_home%/}/deepin/deepin-echoflow-ui"
+    "${cache_home%/}/deepin/deepin-echoflow/deepin-echoflow-ui"
+    "${cache_home%/}/deepin-echoflow/deepin-echoflow-ui"
+)
+for cache_dir in "${cache_dirs[@]}"; do
+    [[ -e "$cache_dir" || -L "$cache_dir" ]] || continue
+    if [[ ! -O "$cache_dir" ]]; then
+        echo "Not clearing QML cache not owned by uid $UID: $cache_dir" >&2
+        continue
+    fi
+    rm -rf -- "$cache_dir"
+done

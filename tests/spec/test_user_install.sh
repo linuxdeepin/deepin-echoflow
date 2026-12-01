@@ -92,6 +92,7 @@ run_install() {
   PREFIX="$home/prefix with spaces" \
   STATE_DIR="$home/state" \
   XDG_CONFIG_HOME="$home/xdg-config" \
+  XDG_CACHE_HOME="$home/cache" \
   SYSTEMD_USER_DIR="$home/systemd" \
   AUTOSTART_DIR="$home/autostart" \
   DISPLAY= WAYLAND_DISPLAY= \
@@ -101,8 +102,12 @@ run_install() {
 }
 
 DEFAULT_HOME="$TEST_ROOT/default-home"
+mkdir -p "$DEFAULT_HOME/cache/deepin/deepin-echoflow-ui"
+printf stale > "$DEFAULT_HOME/cache/deepin/deepin-echoflow-ui/stale.qmlc"
 : > "$TEST_LOG"
 default_output="$(run_install "$DEFAULT_HOME")"
+[[ ! -e "$DEFAULT_HOME/cache/deepin/deepin-echoflow-ui" ]] \
+  || fail "user install did not remove the old QML disk cache"
 default_config="$DEFAULT_HOME/xdg-config/deepin/deepin-echoflow/deepin-echoflow.conf"
 [[ -f "$default_config" ]] || fail "fresh install did not use the deepin config directory"
 grep -qFx "Config: $default_config" <<< "$default_output" || fail "fresh install reported the wrong config"

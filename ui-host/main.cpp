@@ -20,6 +20,7 @@
 #include <QAction>
 #include <QCommandLineParser>
 #include <QDebug>
+#include <DIconTheme>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -268,8 +269,11 @@ int main(int argc, char **argv) {
     previousMessageHandler = qInstallMessageHandler(echoflowMessageHandler);
 
     Dtk::Widget::DApplication app(argc, argv);
+    auto dciSearchPaths = Dtk::Gui::DIconTheme::dciThemeSearchPaths();
+    dciSearchPaths.prepend(QStringLiteral(":/dsg"));
+    Dtk::Gui::DIconTheme::setDciThemeSearchPaths(dciSearchPaths);
     app.setApplicationName(QStringLiteral("deepin-echoflow-ui"));
-    app.setOrganizationName(QStringLiteral("deepin-echoflow"));
+    app.setOrganizationName(QStringLiteral("deepin"));
     app.setApplicationDisplayName(QStringLiteral("EchoFlow"));
     app.setQuitOnLastWindowClosed(false);
     app.loadTranslator();

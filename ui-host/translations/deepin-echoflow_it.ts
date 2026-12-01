@@ -4,28 +4,57 @@
 <context>
     <name>CapsuleController</name>
     <message>
-        <location filename="../CapsuleController.cpp" line="103"/>
-        <location filename="../CapsuleController.cpp" line="158"/>
+        <location filename="../CapsuleController.cpp" line="121"/>
+        <location filename="../CapsuleController.cpp" line="192"/>
         <source>Cancelling</source>
         <translation>Annullamento</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="152"/>
+        <location filename="../CapsuleController.cpp" line="171"/>
         <source>Listening</source>
         <translation>In ascolto</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="155"/>
-        <source>Transcribing</source>
-        <translation>Trascrizione</translation>
+        <location filename="../CapsuleController.cpp" line="174"/>
+        <source>Recognition in progress...</source>
+        <translation>Riconoscimento in corso...</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="367"/>
+        <location filename="../CapsuleController.cpp" line="177"/>
+        <source>Recognizing and polishing...</source>
+        <translation>Riconoscimento e revisione...</translation>
+    </message>
+    <message>
+        <location filename="../CapsuleController.cpp" line="180"/>
+        <source>Microphone is in use</source>
+        <translation>Il microfono è occupato</translation>
+    </message>
+    <message>
+        <location filename="../CapsuleController.cpp" line="183"/>
+        <source>Activate an input field</source>
+        <translation>Attiva un campo di testo</translation>
+    </message>
+    <message>
+        <location filename="../CapsuleController.cpp" line="186"/>
+        <source>No speech detected</source>
+        <translation>Nessuna voce rilevata</translation>
+    </message>
+    <message>
+        <location filename="../CapsuleController.cpp" line="189"/>
+        <source>Recording timed out</source>
+        <translation>Tempo di registrazione scaduto</translation>
+    </message>
+    <message>
+        <source>Transcribing</source>
+        <translation type="vanished">Trascrizione</translation>
+    </message>
+    <message>
+        <location filename="../CapsuleController.cpp" line="411"/>
         <source>Hold the left mouse button or right Ctrl to talk</source>
         <translation>Tieni premuto il pulsante sinistro del mouse o Ctrl destro per parlare</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="368"/>
+        <location filename="../CapsuleController.cpp" line="412"/>
         <source>Hold right Ctrl to talk</source>
         <translation>Tieni premuto Ctrl destro per parlare</translation>
     </message>
@@ -33,19 +62,17 @@
 <context>
     <name>EchoFlowTooltip</name>
     <message>
-        <location filename="../../qml/EchoFlowTooltip.qml" line="146"/>
+        <location filename="../../qml/EchoFlowTooltip.qml" line="139"/>
         <source>Start recording</source>
         <translation>Avvia registrazione</translation>
     </message>
     <message>
-        <location filename="../../qml/EchoFlowTooltip.qml" line="216"/>
         <source>Cancel and discard the recording</source>
-        <translation>Annulla e scarta la registrazione</translation>
+        <translation type="vanished">Annulla e scarta la registrazione</translation>
     </message>
     <message>
-        <location filename="../../qml/EchoFlowTooltip.qml" line="314"/>
         <source>Finish recording and start transcription</source>
-        <translation>Termina la registrazione e avvia la trascrizione</translation>
+        <translation type="vanished">Termina la registrazione e avvia la trascrizione</translation>
     </message>
 </context>
 <context>
@@ -255,38 +282,38 @@
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../main.cpp" line="332"/>
+        <location filename="../main.cpp" line="352"/>
         <source>Failed to load the settings schema.</source>
         <translation>Impossibile caricare lo schema delle impostazioni.</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="433"/>
+        <location filename="../main.cpp" line="463"/>
         <source>Press %1 to start speaking</source>
         <translation>Premi %1 per iniziare a parlare</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="436"/>
+        <location filename="../main.cpp" line="466"/>
         <source>Hold %1 to talk</source>
         <translation>Tieni premuto %1 per parlare</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="439"/>
+        <location filename="../main.cpp" line="469"/>
         <source>Hold the left mouse button to talk</source>
         <translation>Tieni premuto il pulsante sinistro del mouse per parlare</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="456"/>
+        <location filename="../main.cpp" line="486"/>
         <location filename="../SettingsTranslation.cpp" line="18"/>
         <source>Usage Guide</source>
         <translation>Guida all’uso</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="457"/>
+        <location filename="../main.cpp" line="487"/>
         <source>Settings</source>
         <translation>Impostazioni</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="459"/>
+        <location filename="../main.cpp" line="489"/>
         <source>Quit</source>
         <translation>Esci</translation>
     </message>

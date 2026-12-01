@@ -80,12 +80,14 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     endif()
     add_executable(test_capsule_controller
         test_capsule_controller.cpp
+        ../ui-host/icons.qrc
         ../ui-host/CapsuleController.cpp
         ../ui-host/ScreenGeometry.cpp)
+    set_property(TARGET test_capsule_controller PROPERTY AUTORCC ON)
     target_include_directories(test_capsule_controller PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
     target_link_libraries(test_capsule_controller PRIVATE
-        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test Dtk6::Gui)
     add_test(NAME test_capsule_controller COMMAND test_capsule_controller)
     set_tests_properties(test_capsule_controller PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=${capsule_test_platform};QT_QUICK_BACKEND=software")
@@ -239,12 +241,14 @@ if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)
 endif()
 add_executable(test_capsule_controller
     test_capsule_controller.cpp
+    ../ui-host/icons.qrc
     ../ui-host/CapsuleController.cpp
     ../ui-host/ScreenGeometry.cpp)
+set_property(TARGET test_capsule_controller PROPERTY AUTORCC ON)
 target_include_directories(test_capsule_controller PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
 target_link_libraries(test_capsule_controller PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test Dtk6::Gui)
 echoflow_enable_dead_strip(test_capsule_controller)
 add_test(NAME test_capsule_controller COMMAND test_capsule_controller)
 set_tests_properties(test_capsule_controller PROPERTIES

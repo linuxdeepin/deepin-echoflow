@@ -4,6 +4,8 @@
 #ifndef ECHOFLOW_AUDIO_SPECTRUM_H
 #define ECHOFLOW_AUDIO_SPECTRUM_H
 
+#include "AudioLevelFrame.h"
+
 #include <array>
 #include <complex>
 #include <cstddef>
@@ -12,7 +14,7 @@
 namespace echoflow {
 
 struct AudioSpectrumFrame {
-    std::array<double, 7> power{};
+    std::array<double, kAudioWaveformBarCount> power{};
     double flatness = 0;
 };
 

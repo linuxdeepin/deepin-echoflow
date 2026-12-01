@@ -1,12 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Hualet Wang
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <DIconTheme>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QQuickWindow>
+#include <QQmlApplicationEngine>
 #include <QImage>
 #include <QSignalSpy>
 #include <QtTest>
@@ -78,11 +81,13 @@ private slots:
     void closingPersistentCapsuleHidesAndCancels();
     void reopeningBeforeIdleShowsCancelling();
     void persistentIdleMessageRemainsVisible();
+    void noticePhasesExpireWithoutBreakingPersistentIdle();
     void transientRecordingAndTranscribingAreVisibleUntilIdle();
     void cancellingIsVisibleOnlyInPersistentMode();
     void audioLevelTracksSoundWithoutChangingCapsule();
     void waveformReplacesOneSnapshotAndClearsAtSilence();
     void renderedWaveformFollowsRealLevels();
+    void qmlCapsuleLoadsAndUsesDciStateIcons();
     void renderedSpectrumAnimatesAndReturnsToSilence();
     void recordingTimerSurvivesStatusAndStopsWithRecording();
     void silentLevelOverridesOldFullHeightBars();
@@ -205,6 +210,29 @@ void CapsuleControllerTest::persistentIdleMessageRemainsVisible() {
     QVERIFY(state.message.isEmpty());
 }
 
+void CapsuleControllerTest::noticePhasesExpireWithoutBreakingPersistentIdle()
+{
+    CapsuleController transient(ignoreCommands());
+    QSignalSpy transientSpy(&transient, &CapsuleController::capsuleChanged);
+    QVERIFY(transient.applyServiceMessage(QStringLiteral("MICROPHONE_BUSY")));
+    QVERIFY(stateAt(transientSpy, 0).visible);
+    QCOMPARE(stateAt(transientSpy, 0).phase, QStringLiteral("microphone_busy"));
+    QVERIFY(transient.applyServiceMessage(QStringLiteral("IDLE")));
+    QCOMPARE(stateAt(transientSpy, 1).phase, QStringLiteral("microphone_busy"));
+    QTRY_VERIFY_WITH_TIMEOUT(!stateAt(transientSpy, transientSpy.count() - 1).visible,
+                             CapsuleController::kNoticeTimeoutMs + 500);
+
+    CapsuleController persistent(ignoreCommands());
+    persistent.setPersistent(true);
+    QSignalSpy persistentSpy(&persistent, &CapsuleController::capsuleChanged);
+    QVERIFY(persistent.applyServiceMessage(QStringLiteral("NO_SPEECH")));
+    QVERIFY(persistent.applyServiceMessage(QStringLiteral("IDLE")));
+    QCOMPARE(stateAt(persistentSpy, 1).phase, QStringLiteral("no_speech"));
+    QTRY_COMPARE_WITH_TIMEOUT(stateAt(persistentSpy, persistentSpy.count() - 1).phase,
+                              QStringLiteral("idle"), CapsuleController::kNoticeTimeoutMs + 500);
+    QVERIFY(stateAt(persistentSpy, persistentSpy.count() - 1).visible);
+}
+
 void CapsuleControllerTest::transientRecordingAndTranscribingAreVisibleUntilIdle() {
     CapsuleController controller([](std::string_view) { return true; });
     QSignalSpy capsuleSpy(&controller, &CapsuleController::capsuleChanged);
@@ -221,7 +249,7 @@ void CapsuleControllerTest::transientRecordingAndTranscribingAreVisibleUntilIdle
     state = stateAt(capsuleSpy, 1);
     QVERIFY(state.visible);
     QCOMPARE(state.phase, QStringLiteral("transcribing"));
-    QCOMPARE(state.message, QStringLiteral("Transcribing"));
+    QCOMPARE(state.message, QStringLiteral("Recognition in progress..."));
     state = stateAt(capsuleSpy, 2);
     QVERIFY(!state.visible);
     QCOMPARE(state.phase, QStringLiteral("idle"));
@@ -250,17 +278,25 @@ void CapsuleControllerTest::audioLevelTracksSoundWithoutChangingCapsule()
     QSignalSpy capsuleSpy(&controller, &CapsuleController::capsuleChanged);
     QSignalSpy levelSpy(&controller, &CapsuleController::audioLevelChanged);
     QVERIFY(!controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 800")));
+    QCOMPARE(controller.microphoneState(), QStringLiteral("no_speech"));
     controller.applyServiceMessage(QStringLiteral("RECORDING"));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 400")));
+    QCOMPARE(controller.microphoneState(), QStringLiteral("speaking"));
     QVERIFY(controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 600")));
     QCOMPARE(controller.audioLevel(), 0.6);
-    QCOMPARE(levelSpy.count(), 1);
+    QCOMPARE(controller.microphoneState(), QStringLiteral("speaking"));
+    QCOMPARE(levelSpy.count(), 2);
     QVERIFY(controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 600")));
-    QCOMPARE(levelSpy.count(), 1);
+    QCOMPARE(levelSpy.count(), 2);
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 850")));
+    QCOMPARE(controller.microphoneState(), QStringLiteral("loud"));
+    QCOMPARE(levelSpy.count(), 3);
     QVERIFY(controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 0")));
     QCOMPARE(controller.audioLevel(), 0.0);
-    QCOMPARE(levelSpy.count(), 2);
+    QCOMPARE(controller.microphoneState(), QStringLiteral("no_speech"));
+    QCOMPARE(levelSpy.count(), 4);
     QVERIFY(controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 0")));
-    QCOMPARE(levelSpy.count(), 2); // Silent input does not animate or repaint.
+    QCOMPARE(levelSpy.count(), 4); // Silent input does not animate or repaint.
     QCOMPARE(capsuleSpy.count(), 1); // Audio must not resize or move the capsule.
 }
 
@@ -269,7 +305,8 @@ void CapsuleControllerTest::waveformReplacesOneSnapshotAndClearsAtSilence()
     CapsuleController controller(ignoreCommands());
     QSignalSpy spy(&controller, &CapsuleController::audioLevelsChanged);
     controller.applyServiceMessage(QStringLiteral("RECORDING"));
-    QCOMPARE(controller.audioLevels(), (QVariantList{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}));
+    QCOMPARE(controller.audioLevels(), (QVariantList{0.0, 0.0, 0.0, 0.0, 0.0,
+                                            0.0, 0.0, 0.0, 0.0, 0.0}));
     QVERIFY(controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 600 100 800 300 1000 500")));
     QCOMPARE(controller.audioLevel(), 0.6);
     QCOMPARE(controller.audioLevels(), (QVariantList{0.1, 0.8, 0.3, 1.0, 0.5}));
@@ -281,14 +318,19 @@ void CapsuleControllerTest::waveformReplacesOneSnapshotAndClearsAtSilence()
     QCOMPARE(spy.count(), 2); // Whole snapshot replaces the previous waveform.
     controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 600 100 800 300 1000 500 200 700"));
     QCOMPARE(controller.audioLevels(), (QVariantList{0.1, 0.8, 0.3, 1.0, 0.5, 0.2, 0.7}));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 600 100 200 300 400 500 600 700 800 900 1000")));
+    QCOMPARE(controller.audioLevels(), (QVariantList{0.1, 0.2, 0.3, 0.4, 0.5,
+                                                      0.6, 0.7, 0.8, 0.9, 1.0}));
     controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 0 0 0 0 0 0 0 0"));
-    QCOMPARE(controller.audioLevels(), (QVariantList{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}));
-    QCOMPARE(spy.count(), 4);
+    QCOMPARE(controller.audioLevels(), (QVariantList{0.0, 0.0, 0.0, 0.0, 0.0,
+                                            0.0, 0.0, 0.0, 0.0, 0.0}));
+    QCOMPARE(spy.count(), 5);
     controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 0 0 0 0 0 0 0 0"));
-    QCOMPARE(spy.count(), 4);
+    QCOMPARE(spy.count(), 5);
     controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 800 200 400 900 700 300"));
     controller.applyServiceMessage(QStringLiteral("TRANSCRIBING"));
-    QCOMPARE(controller.audioLevels(), (QVariantList{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}));
+    QCOMPARE(controller.audioLevels(), (QVariantList{0.0, 0.0, 0.0, 0.0, 0.0,
+                                            0.0, 0.0, 0.0, 0.0, 0.0}));
 }
 
 void CapsuleControllerTest::renderedWaveformFollowsRealLevels()
@@ -315,39 +357,120 @@ AudioWaveform {
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     QList<QQuickItem*> bars;
-    for (int i = 0; i < 7; ++i) {
+    QCOMPARE(waveform->property("barCount").toInt(), 10);
+    QCOMPARE(waveform->property("barWidth").toInt(), 2);
+    QCOMPARE(waveform->property("barSpacing").toReal(), 4.0);
+    QCOMPARE(waveform->implicitWidth(), 57.0);
+    for (int i = 0; i < 10; ++i) {
         QQuickItem* bar = nullptr;
         for (auto* child : waveform->childItems()) {
             if (child->objectName() == QStringLiteral("audioBar%1").arg(i)) bar = child;
         }
         QVERIFY(bar);
-        QCOMPARE(bar->height(), 3.0);
+        QCOMPARE(bar->width(), 2.0);
+        QCOMPARE(bar->height(), 2.0);
         bars.append(bar);
     }
     const auto quietImage = view.grabWindow();
     QVERIFY(!quietImage.isNull());
-    controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 600 100 800 300 1000 500 200 700"));
+    controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 600 100 800 300 500 1000 200 700"));
     QVERIFY(bars[1]->height() > bars[0]->height());
-    QVERIFY(bars[1]->height() > bars[2]->height());
-    QCOMPARE(bars[3]->height(), 24.0);
-    QVERIFY(bars[4]->height() > 10.0);
+    QVERIFY(bars[2]->height() > bars[1]->height());
+    QCOMPARE(bars[6]->height(), 18.0);
+    QVERIFY(bars[5]->height() > 10.0);
     // Pixel mapping preserves relative amplitudes instead of compressing them
     // again with a square root. Changing the shape moves the tallest bar.
-    QVERIFY(std::abs((bars[0]->height() - 3.0) / (bars[3]->height() - 3.0) - 0.1) < 0.001);
+    QVERIFY(std::abs((bars[0]->height() - 2.0) / (bars[6]->height() - 2.0) - 0.1) < 0.001);
     controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 600 1000 200 300 100 500 800 700"));
-    QCOMPARE(bars[0]->height(), 24.0);
-    QVERIFY(bars[0]->height() > bars[3]->height());
+    QCOMPARE(bars[0]->height(), 18.0);
+    QVERIFY(bars[0]->height() > bars[5]->height());
     QTest::qWait(30);
     const auto soundImage = view.grabWindow();
     QVERIFY(!soundImage.isNull());
     QVERIFY(soundImage != quietImage); // Verify actual rendered pixels change.
     controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 0"));
-    for (auto* bar : bars) QCOMPARE(bar->height(), 3.0);
+    for (auto* bar : bars) QCOMPARE(bar->height(), 2.0);
     QTest::qWait(30);
     QCOMPARE(view.grabWindow(), quietImage);
     controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 900"));
     controller.applyServiceMessage(QStringLiteral("TRANSCRIBING"));
-    for (auto* bar : bars) QCOMPARE(bar->height(), 3.0);
+    for (auto* bar : bars) QCOMPARE(bar->height(), 2.0);
+}
+
+void CapsuleControllerTest::qmlCapsuleLoadsAndUsesDciStateIcons()
+{
+    CapsuleController controller(ignoreCommands());
+    auto dciSearchPaths = Dtk::Gui::DIconTheme::dciThemeSearchPaths();
+    dciSearchPaths.prepend(QStringLiteral(":/dsg"));
+    Dtk::Gui::DIconTheme::setDciThemeSearchPaths(dciSearchPaths);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("tooltipController"), &controller);
+    engine.load(QUrl::fromLocalFile(QFINDTESTDATA("../qml/EchoFlowTooltip.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().front());
+    QVERIFY(window);
+    window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QCOMPARE(window->width(), 165);
+    QCOMPARE(window->height(), 58);
+
+    auto *surface = window->findChild<QQuickItem *>(QStringLiteral("capsuleSurface"));
+    auto *waveform = window->findChild<QQuickItem *>(QStringLiteral("capsuleWaveform"));
+    QVERIFY(surface);
+    QVERIFY(waveform);
+    QCOMPARE(qRound(surface->width()), 141);
+    QCOMPARE(qRound(surface->height()), 36);
+
+    auto *speakingMark = window->findChild<QQuickItem *>(QStringLiteral("microphoneSpeakingMark"));
+    auto *loudFill = window->findChild<QQuickItem *>(QStringLiteral("microphoneLoudFill"));
+    QVERIFY(speakingMark);
+    QVERIFY(loudFill);
+    QCOMPARE(speakingMark->opacity(), 0.8);
+    QCOMPARE(qRound(speakingMark->x()), 10);
+    QCOMPARE(qRound(speakingMark->y()), 9);
+    QCOMPARE(qRound(loudFill->x()), 10);
+    QCOMPARE(qRound(loudFill->y()), 5);
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("RECORDING")));
+    QTRY_VERIFY(waveform->isVisible());
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 400")));
+    QTRY_VERIFY(speakingMark->isVisible());
+    QVERIFY(!loudFill->isVisible());
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 600")));
+    QTRY_VERIFY(speakingMark->isVisible());
+    QVERIFY(!loudFill->isVisible());
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 850")));
+    QTRY_VERIFY(loudFill->isVisible());
+    QVERIFY(!speakingMark->isVisible());
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("MICROPHONE_BUSY")));
+    auto *icon = window->findChild<QObject *>(QStringLiteral("capsuleStatusIcon"));
+    QVERIFY(icon);
+    QTRY_COMPARE(icon->property("name").toString(), QStringLiteral("microphone_disabled"));
+    auto *statusMessage = window->findChild<QObject *>(QStringLiteral("capsuleStatusMessage"));
+    QVERIFY(statusMessage);
+    auto *polishGlow = window->findChild<QQuickItem *>(QStringLiteral("polishGlow"));
+    auto *polishGlowGradient = window->findChild<QObject *>(QStringLiteral("polishGlowGradient"));
+    QVERIFY(polishGlow);
+    QVERIFY(polishGlowGradient);
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("TRANSCRIBING")));
+    QTRY_VERIFY(polishGlow->isVisible());
+    QTRY_COMPARE(statusMessage->property("horizontalAlignment").toInt(), int(Qt::AlignHCenter));
+    const auto transcribingGlowAngle = polishGlow->property("glowAngle");
+    QTest::qWait(100);
+    QVERIFY(polishGlow->property("glowAngle") != transcribingGlowAngle);
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("POLISHING")));
+    QTRY_VERIFY(polishGlow->isVisible());
+    QTRY_COMPARE(statusMessage->property("horizontalAlignment").toInt(), int(Qt::AlignHCenter));
+    const auto initialGlowAngle = polishGlow->property("glowAngle");
+    QTest::qWait(100);
+    QVERIFY(polishGlow->property("glowAngle") != initialGlowAngle);
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("IDLE")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("POLISHING")));
+    QTest::qWait(40);
+    QVERIFY(window->isVisible());
+    QVERIFY(polishGlow->isVisible());
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("IDLE")));
+    QTRY_VERIFY(!window->isVisible());
+    QTRY_VERIFY(!polishGlow->isVisible());
 }
 
 void CapsuleControllerTest::renderedSpectrumAnimatesAndReturnsToSilence()
@@ -357,8 +480,8 @@ void CapsuleControllerTest::renderedSpectrumAnimatesAndReturnsToSilence()
     QVERIFY(view.status() == QQuickView::Ready);
     auto* waveform = view.rootObject();
     QVERIFY(waveform);
-    waveform->setWidth(39);
-    waveform->setHeight(24);
+    waveform->setWidth(53);
+    waveform->setHeight(18);
     waveform->setProperty("active", true);
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -367,17 +490,18 @@ void CapsuleControllerTest::renderedSpectrumAnimatesAndReturnsToSilence()
         if (child->objectName() == QStringLiteral("audioBar0")) first = child;
     }
     QVERIFY(first);
-    QCOMPARE(first->height(), 3.0);
+    QCOMPARE(first->height(), 2.0);
     waveform->setProperty("levels", QVariantList{1.0, 0.2, 0.1, 0.4, 0.2, 0.1, 0.05});
-    QTRY_COMPARE_WITH_TIMEOUT(first->height(), 24.0, 500);
-    waveform->setProperty("levels", QVariantList{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
-    QTRY_COMPARE_WITH_TIMEOUT(first->height(), 3.0, 500);
+    QTRY_COMPARE_WITH_TIMEOUT(first->height(), 18.0, 500);
+    waveform->setProperty("levels", QVariantList{0.0, 0.0, 0.0, 0.0, 0.0,
+                                            0.0, 0.0, 0.0, 0.0, 0.0});
+    QTRY_COMPARE_WITH_TIMEOUT(first->height(), 2.0, 500);
     QTest::qWait(180);
-    QCOMPARE(first->height(), 3.0); // No perpetual activity on a silent frame.
+    QCOMPARE(first->height(), 2.0); // No perpetual activity on a silent frame.
     waveform->setProperty("levels", QVariantList{0.9, 0.2, 0.1, 0.4, 0.2, 0.1, 0.05});
-    QTRY_VERIFY_WITH_TIMEOUT(first->height() > 20, 500);
+    QTRY_VERIFY_WITH_TIMEOUT(first->height() > 15, 500);
     waveform->setProperty("active", false);
-    QTRY_COMPARE_WITH_TIMEOUT(first->height(), 3.0, 100); // STOP cancels the release on the next UI update.
+    QTRY_COMPARE_WITH_TIMEOUT(first->height(), 2.0, 100); // STOP cancels the release on the next UI update.
 }
 
 void CapsuleControllerTest::recordingTimerSurvivesStatusAndStopsWithRecording()
@@ -385,20 +509,20 @@ void CapsuleControllerTest::recordingTimerSurvivesStatusAndStopsWithRecording()
     CapsuleController controller(ignoreCommands());
     QSignalSpy spy(&controller, &CapsuleController::recordingDurationChanged);
     controller.applyServiceMessage(QStringLiteral("RECORDING"));
-    QCOMPARE(controller.recordingDuration(), QStringLiteral("00:00"));
-    QTRY_COMPARE(controller.recordingDuration(), QStringLiteral("00:01"));
+    QCOMPARE(controller.recordingDuration(), QStringLiteral("0.0s"));
+    QTRY_COMPARE(controller.recordingDuration(), QStringLiteral("1.0s"));
     QTRY_VERIFY(spy.count() >= 2);
     controller.applyServiceMessage(QStringLiteral("RECORDING")); // STATUS must not reset time.
-    QCOMPARE(controller.recordingDuration(), QStringLiteral("00:01"));
+    QCOMPARE(controller.recordingDuration(), QStringLiteral("1.0s"));
     controller.applyServiceMessage(QStringLiteral("TRANSCRIBING"));
-    QCOMPARE(controller.recordingDuration(), QStringLiteral("00:00"));
+    QCOMPARE(controller.recordingDuration(), QStringLiteral("0.0s"));
     const auto count = spy.count();
     QTest::qWait(1050);
     QCOMPARE(spy.count(), count);
     controller.applyServiceMessage(QStringLiteral("RECORDING"));
-    QCOMPARE(controller.recordingDuration(), QStringLiteral("00:00"));
+    QCOMPARE(controller.recordingDuration(), QStringLiteral("0.0s"));
     controller.applyServiceMessage(QStringLiteral("CANCELLING"));
-    QCOMPARE(controller.recordingDuration(), QStringLiteral("00:00"));
+    QCOMPARE(controller.recordingDuration(), QStringLiteral("0.0s"));
 }
 
 void CapsuleControllerTest::silentLevelOverridesOldFullHeightBars()
@@ -409,7 +533,8 @@ void CapsuleControllerTest::silentLevelOverridesOldFullHeightBars()
     QVERIFY(controller.audioLevel() > 0);
     controller.applyServiceMessage(QStringLiteral("AUDIO_LEVEL 0 1000 1000 1000 1000 1000 1000 1000"));
     QCOMPARE(controller.audioLevel(), 0.0);
-    QCOMPARE(controller.audioLevels(), (QVariantList{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}));
+    QCOMPARE(controller.audioLevels(), (QVariantList{0.0, 0.0, 0.0, 0.0, 0.0,
+                                            0.0, 0.0, 0.0, 0.0, 0.0}));
 }
 
 void CapsuleControllerTest::invalidAudioLevelsAreIgnored()
@@ -478,11 +603,11 @@ void CapsuleControllerTest::releasingShowsTranscribingUntilIdle()
     QCOMPARE(stateAt(spy, 0).message, QStringLiteral("Listening"));
     controller.applyServiceMessage(QStringLiteral("TRANSCRIBING"));
     QCOMPARE(stateAt(spy, 1).phase, QStringLiteral("transcribing"));
-    QCOMPARE(stateAt(spy, 1).message, QStringLiteral("Transcribing"));
+    QCOMPARE(stateAt(spy, 1).message, QStringLiteral("Recognition in progress..."));
     QVERIFY(stateAt(spy, 1).visible);
     controller.applyServiceMessage(QStringLiteral("STREAM_TEXT 尾音和润色更新"));
     controller.applyServiceMessage(QStringLiteral("TRANSCRIBING")); // STATUS refresh.
-    QCOMPARE(stateAt(spy, 2).message, QStringLiteral("Transcribing"));
+    QCOMPARE(stateAt(spy, 2).message, QStringLiteral("Recognition in progress..."));
     controller.applyServiceMessage(QStringLiteral("IDLE"));
     QVERIFY(!stateAt(spy, 3).visible);
 }
