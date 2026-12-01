@@ -168,12 +168,20 @@ configure_file(
     "${CMAKE_SOURCE_DIR}/ui-host/deepin-echoflow-autostart.desktop.in"
     "${CMAKE_BINARY_DIR}/deepin-echoflow-autostart.desktop"
     @ONLY)
+configure_file(
+    "${CMAKE_SOURCE_DIR}/ui-host/deepin-echoflow.desktop.in"
+    "${CMAKE_BINARY_DIR}/deepin-echoflow.desktop"
+    @ONLY)
 install(FILES
     "${CMAKE_BINARY_DIR}/systemd/user/deepin-echoflow.service"
     "${CMAKE_BINARY_DIR}/systemd/user/deepin-echoflow.socket"
     DESTINATION "lib/systemd/user")
 install(FILES "${CMAKE_BINARY_DIR}/deepin-echoflow-autostart.desktop"
     DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/xdg/autostart")
+install(FILES "${CMAKE_BINARY_DIR}/deepin-echoflow.desktop"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+install(FILES "${CMAKE_SOURCE_DIR}/ui-host/icons/deepin-echoflow.svg"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
 install(PROGRAMS
     "${CMAKE_SOURCE_DIR}/scripts/deepin-echoflow-session-start"
     "${CMAKE_SOURCE_DIR}/scripts/deepin-echoflow-session-stop"
