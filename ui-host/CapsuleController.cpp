@@ -24,6 +24,16 @@ QString CapsuleController::phaseName(Phase phase) {
         return QStringLiteral("transcribing");
     case CapsuleController::Phase::Cancelling:
         return QStringLiteral("cancelling");
+    case CapsuleController::Phase::Polishing:
+        return QStringLiteral("polishing");
+    case CapsuleController::Phase::MicrophoneBusy:
+        return QStringLiteral("microphone_busy");
+    case CapsuleController::Phase::InputFieldRequired:
+        return QStringLiteral("input_field_required");
+    case CapsuleController::Phase::NoSpeech:
+        return QStringLiteral("no_speech");
+    case CapsuleController::Phase::RecordingTimeout:
+        return QStringLiteral("recording_timeout");
     }
     return {};
 }
@@ -31,7 +41,15 @@ QString CapsuleController::phaseName(Phase phase) {
 CapsuleController::CapsuleController(SendCommand sendCommand, QObject *parent)
     : QObject(parent)
     , sendCommand_(std::move(sendCommand)) {
-    recordingClockTimer_.setInterval(1000);
+    noticeTimer_.setSingleShot(true);
+    noticeTimer_.setInterval(kNoticeTimeoutMs);
+    connect(&noticeTimer_, &QTimer::timeout, this, [this] {
+        phase_ = Phase::Idle;
+        message_.clear();
+        updateHint();
+        publish();
+    });
+    recordingClockTimer_.setInterval(100);
     recordingClockTimer_.setTimerType(Qt::PreciseTimer);
     connect(&recordingClockTimer_, &QTimer::timeout,
             this, &CapsuleController::recordingDurationChanged);
@@ -127,9 +145,10 @@ bool CapsuleController::applyServiceMessage(QString message) {
     if (verb == QStringLiteral("AUDIO_LEVEL")) {
         if (phase_ != Phase::Recording || separator < 0) return false;
         const auto values = message.sliced(separator + 1).split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        // Older senders supply one level; new senders supply that level and
-        // amplitudes from the same audio window. Validate atomically.
-        if (values.size() != 1 && values.size() != 6 && values.size() != 8) return false;
+        // Accept legacy scalar/five-/seven-band senders and the current
+        // ten-band frame. Validate the whole snapshot atomically.
+        if (values.size() != 1 && values.size() != 6 && values.size() != 8
+            && values.size() != 11) return false;
         QList<double> levels;
         for (const auto& value : values) {
             bool ok = false;
@@ -148,23 +167,49 @@ bool CapsuleController::applyServiceMessage(QString message) {
 
     const auto previousPhase = phase_;
     if (message == QStringLiteral("RECORDING")) {
+        noticeTimer_.stop();
         phase_ = Phase::Recording;
         message_ = tr("Listening");
     } else if (message == QStringLiteral("TRANSCRIBING")) {
         phase_ = Phase::Transcribing;
-        message_ = tr("Transcribing");
+        message_ = tr("Recognition in progress...");
+    } else if (message == QStringLiteral("POLISHING")) {
+        phase_ = Phase::Polishing;
+        message_ = tr("Recognizing and polishing...");
+    } else if (message == QStringLiteral("MICROPHONE_BUSY")) {
+        phase_ = Phase::MicrophoneBusy;
+        message_ = tr("Microphone is in use");
+    } else if (message == QStringLiteral("INPUT_FIELD_REQUIRED")) {
+        phase_ = Phase::InputFieldRequired;
+        message_ = tr("Activate an input field");
+    } else if (message == QStringLiteral("NO_SPEECH")) {
+        phase_ = Phase::NoSpeech;
+        message_ = tr("No speech detected");
+    } else if (message == QStringLiteral("RECORDING_TIMEOUT")) {
+        phase_ = Phase::RecordingTimeout;
+        message_ = tr("Recording timed out");
     } else if (message == QStringLiteral("CANCELLING")) {
         phase_ = Phase::Cancelling;
         message_ = tr("Cancelling");
-    } else if (message == QStringLiteral("IDLE")
-               || message == QStringLiteral("HIDE_TOOLTIP")) {
-        phase_ = Phase::Idle;
-        message_.clear();
+    } else if (message == QStringLiteral("IDLE") || message == QStringLiteral("HIDE_TOOLTIP")) {
+        if (phase_ != Phase::NoSpeech && phase_ != Phase::MicrophoneBusy
+            && phase_ != Phase::InputFieldRequired && phase_ != Phase::RecordingTimeout) {
+            phase_ = Phase::Idle;
+            message_.clear();
+        }
     } else {
         return false;
     }
 
     if (phase_ != Phase::Recording || previousPhase != Phase::Recording) resetAudioLevel();
+    if (phase_ == Phase::MicrophoneBusy || phase_ == Phase::InputFieldRequired
+        || phase_ == Phase::NoSpeech || phase_ == Phase::RecordingTimeout) {
+        if (message != QStringLiteral("IDLE") && message != QStringLiteral("HIDE_TOOLTIP")) {
+            noticeTimer_.start();
+        }
+    } else if (phase_ != Phase::Recording) {
+        noticeTimer_.stop();
+    }
     if (phase_ == Phase::Recording && previousPhase != Phase::Recording) {
         recordingClock_.start();
         recordingClockTimer_.start();
@@ -186,8 +231,10 @@ void CapsuleController::setAudioLevel(double level, const QVariantList& waveform
 {
     // Replace one complete snapshot; never shift amplitudes from older inputs.
     const auto levels = level <= 0
-        ? QVariantList{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}
-        : (waveform.isEmpty() ? QVariantList{level, level, level, level, level, level, level} : waveform);
+        ? QVariantList{0.0, 0.0, 0.0, 0.0, 0.0,
+                     0.0, 0.0, 0.0, 0.0, 0.0}
+        : (waveform.isEmpty() ? QVariantList{level, level, level, level, level,
+                                              level, level, level, level, level} : waveform);
     if (levels != audioLevels_) {
         audioLevels_ = levels;
         emit audioLevelsChanged();
@@ -200,9 +247,9 @@ void CapsuleController::setAudioLevel(double level, const QVariantList& waveform
 
 QString CapsuleController::recordingDuration() const
 {
-    const auto seconds = recordingClock_.isValid() ? recordingClock_.elapsed() / 1000 : 0;
-    return QStringLiteral("%1:%2").arg(seconds / 60, 2, 10, QLatin1Char('0'))
-        .arg(seconds % 60, 2, 10, QLatin1Char('0'));
+    const auto tenths = recordingClock_.isValid() ? recordingClock_.elapsed() / 100 : 0;
+    if (tenths > 600) return QStringLiteral("60s+");
+    return QStringLiteral("%1.%2s").arg(tenths / 10).arg(tenths % 10);
 }
 
 void CapsuleController::stopRecordingClock()
@@ -387,7 +434,10 @@ void CapsuleController::publishHint() {
 }
 
 bool CapsuleController::capsuleVisible() const {
-    return persistent_ || phase_ == Phase::Recording || phase_ == Phase::Transcribing;
+    return persistent_ || phase_ == Phase::Recording || phase_ == Phase::Transcribing
+        || phase_ == Phase::Polishing || phase_ == Phase::MicrophoneBusy
+        || phase_ == Phase::InputFieldRequired || phase_ == Phase::NoSpeech
+        || phase_ == Phase::RecordingTimeout;
 }
 
 QScreen *CapsuleController::capsuleScreen() const {

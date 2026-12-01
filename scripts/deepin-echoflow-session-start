@@ -134,8 +134,10 @@ fi
 systemctl --user start deepin-echoflow.socket
 
 if [ "$after_install" -eq 1 ]; then
-    # Retire a previous package's supervisor before its UI can respawn.
+    # Retire a previous package's supervisor before its UI can respawn, then
+    # remove that user's stale Qt QML cache before starting the replacement.
     "$(dirname "$0")/deepin-echoflow-session-stop"
+    "$(dirname "$0")/deepin-echoflow-clear-qml-cache"
     if ! systemctl --user try-restart deepin-echoflow.service; then
         echo "Could not restart the running EchoFlow recording service." >&2
     fi
@@ -164,22 +166,60 @@ if [ "$socket_only" -eq 1 ]; then
     exit 0
 fi
 
+if [ -z "$session" ]; then
+    session=${XDG_SESSION_ID:-}
+fi
+
 ui="$(dirname "$0")/deepin-echoflow-ui"
 ui_pid=
-stop_ui() {
-    trap '' TERM INT HUP
+session_watch_pid=
+session_is_ending() {
+    [ -n "$session" ] || return 1
+    local state sessions session_id
+    if state=$(loginctl show-session "$session" -p State --value 2>/dev/null); then
+        [[ "$state" == closing ]]
+        return
+    fi
+    sessions=$(loginctl list-sessions --no-legend 2>/dev/null) || return 1
+    while read -r session_id _; do
+        [[ "$session_id" == "$session" ]] && return 1
+    done <<< "$sessions"
+    return 0
+}
+
+watch_session() {
+    local supervisor_pid=$1
+    while ! session_is_ending; do
+        sleep 1
+    done
+    kill -TERM "$supervisor_pid" 2>/dev/null || true
+}
+
+cleanup() {
+    trap - EXIT
+    if [ -n "$session_watch_pid" ]; then
+        kill "$session_watch_pid" 2>/dev/null || true
+        wait "$session_watch_pid" 2>/dev/null || true
+        session_watch_pid=
+    fi
     if [ -n "$ui_pid" ]; then
         kill -TERM "$ui_pid" 2>/dev/null || true
         wait "$ui_pid" 2>/dev/null || true
+        ui_pid=
     fi
-    exit 0
 }
-trap stop_ui TERM INT HUP
+trap cleanup EXIT
+trap 'exit 0' TERM INT HUP
+if [ -n "$session" ]; then
+    watch_session "$$" &
+    session_watch_pid=$!
+fi
 while :; do
     [[ -x "$ui" ]] || exit 0
     "$ui" &
     ui_pid=$!
     if wait "$ui_pid"; then
+        ui_pid=
         exit 0
     fi
     ui_pid=

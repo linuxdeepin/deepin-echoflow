@@ -8,6 +8,7 @@
 #include "Interfaces.h"
 
 #include <condition_variable>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -32,9 +33,11 @@ public:
     using ThreadLauncher = std::function<std::thread(std::function<void()>)>;
 
     VoiceSession(Config cfg, IRecorder& recorder, IAsrEngine& asr,
-        ICommitter& committer, IUiNotifier& ui, ThreadLauncher threadLauncher = {});
+        ICommitter& committer, IUiNotifier& ui, ThreadLauncher threadLauncher = {},
+        std::chrono::milliseconds maxRecordingDuration = std::chrono::minutes(5));
     VoiceSession(Config cfg, ILiveVoicePipeline& livePipeline,
-        ICommitter& committer, IUiNotifier& ui, ThreadLauncher threadLauncher = {});
+        ICommitter& committer, IUiNotifier& ui, ThreadLauncher threadLauncher = {},
+        std::chrono::milliseconds maxRecordingDuration = std::chrono::minutes(5));
     ~VoiceSession();
 
     // Optional; must be set before the first command and outlive this session.
@@ -79,16 +82,18 @@ private:
         SessionState state;
         std::uint64_t version;
         bool suppressIfStale;
+        std::string uiMessage;
     };
 
     void setupAudioLevelCallback();
+    void startDurationMonitor();
     void setAudioLevelAccepting(bool accepting);
     void shutdownAudioLevelCallback();
     static void publishPartial(const std::shared_ptr<PartialCallbackState>& state);
     enum class RecordingSource { Manual, KeyboardHold, HandsFree, MouseHold };
     std::string startRecording(RecordingSource source = RecordingSource::Manual,
                                std::uint64_t request = 0);
-    std::string startFinalization();
+    std::string startFinalization(bool recordingTimeout = false);
     void finalize(std::uint64_t generation);
     std::string polishText(const std::string& text);
     void joinCompletedWorker();
@@ -99,8 +104,8 @@ private:
     std::string cancelActiveSession();
     std::uint64_t setStateLocked(SessionState state);
     std::pair<SessionState, std::uint64_t> phaseSnapshot() const;
-    void publishPhase(
-        SessionState state, std::uint64_t version, bool suppressIfStale = false);
+    void publishPhase(SessionState state, std::uint64_t version, bool suppressIfStale = false,
+                       std::string followupMessage = {});
     static std::string phaseName(SessionState state);
 
     Config cfg_;
@@ -119,6 +124,10 @@ private:
     SessionState state_ = SessionState::Idle;
     std::uint64_t stateVersion_ = 0;
     std::thread finalizationWorker_;
+    std::thread durationMonitorThread_;
+    const std::chrono::milliseconds maxRecordingDuration_;
+    std::chrono::steady_clock::time_point recordingStartedAt_;
+    bool recordingTimedOut_ = false;
     std::uint64_t nextGeneration_ = 0;
     std::uint64_t runningGeneration_ = 0;
     RecordingSource recordingSource_ = RecordingSource::Manual;

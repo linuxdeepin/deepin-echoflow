@@ -4,28 +4,57 @@
 <context>
     <name>CapsuleController</name>
     <message>
-        <location filename="../CapsuleController.cpp" line="103"/>
-        <location filename="../CapsuleController.cpp" line="158"/>
+        <location filename="../CapsuleController.cpp" line="121"/>
+        <location filename="../CapsuleController.cpp" line="192"/>
         <source>Cancelling</source>
         <translation>正在取消</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="152"/>
+        <location filename="../CapsuleController.cpp" line="171"/>
         <source>Listening</source>
         <translation>正在聆听</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="155"/>
-        <source>Transcribing</source>
-        <translation>正在转写</translation>
+        <location filename="../CapsuleController.cpp" line="174"/>
+        <source>Recognition in progress...</source>
+        <translation>识别优化中…</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="367"/>
+        <location filename="../CapsuleController.cpp" line="177"/>
+        <source>Recognizing and polishing...</source>
+        <translation>识别优化中…</translation>
+    </message>
+    <message>
+        <location filename="../CapsuleController.cpp" line="180"/>
+        <source>Microphone is in use</source>
+        <translation>麦克风被占用</translation>
+    </message>
+    <message>
+        <location filename="../CapsuleController.cpp" line="183"/>
+        <source>Activate an input field</source>
+        <translation>请在输入框触发</translation>
+    </message>
+    <message>
+        <location filename="../CapsuleController.cpp" line="186"/>
+        <source>No speech detected</source>
+        <translation>未识别到语音</translation>
+    </message>
+    <message>
+        <location filename="../CapsuleController.cpp" line="189"/>
+        <source>Recording timed out</source>
+        <translation>录音超时</translation>
+    </message>
+    <message>
+        <source>Transcribing</source>
+        <translation type="vanished">正在转写</translation>
+    </message>
+    <message>
+        <location filename="../CapsuleController.cpp" line="411"/>
         <source>Hold the left mouse button or right Ctrl to talk</source>
         <translation>长按鼠标或右 Ctrl 说话</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="368"/>
+        <location filename="../CapsuleController.cpp" line="412"/>
         <source>Hold right Ctrl to talk</source>
         <translation>按住右 Ctrl 说话</translation>
     </message>
@@ -33,19 +62,17 @@
 <context>
     <name>EchoFlowTooltip</name>
     <message>
-        <location filename="../../qml/EchoFlowTooltip.qml" line="146"/>
+        <location filename="../../qml/EchoFlowTooltip.qml" line="139"/>
         <source>Start recording</source>
         <translation>开始录音</translation>
     </message>
     <message>
-        <location filename="../../qml/EchoFlowTooltip.qml" line="216"/>
         <source>Cancel and discard the recording</source>
-        <translation>取消并丢弃录音</translation>
+        <translation type="vanished">取消并丢弃录音</translation>
     </message>
     <message>
-        <location filename="../../qml/EchoFlowTooltip.qml" line="314"/>
         <source>Finish recording and start transcription</source>
-        <translation>结束录音并开始转写</translation>
+        <translation type="vanished">结束录音并开始转写</translation>
     </message>
 </context>
 <context>
@@ -255,38 +282,38 @@
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../main.cpp" line="332"/>
+        <location filename="../main.cpp" line="352"/>
         <source>Failed to load the settings schema.</source>
         <translation>无法加载设置 schema。</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="433"/>
+        <location filename="../main.cpp" line="463"/>
         <source>Press %1 to start speaking</source>
         <translation>点按 %1 开始说话</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="436"/>
+        <location filename="../main.cpp" line="466"/>
         <source>Hold %1 to talk</source>
         <translation>按住 %1 说话</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="439"/>
+        <location filename="../main.cpp" line="469"/>
         <source>Hold the left mouse button to talk</source>
         <translation>按住鼠标左键说话</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="456"/>
+        <location filename="../main.cpp" line="486"/>
         <location filename="../SettingsTranslation.cpp" line="18"/>
         <source>Usage Guide</source>
         <translation>使用引导</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="457"/>
+        <location filename="../main.cpp" line="487"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="459"/>
+        <location filename="../main.cpp" line="489"/>
         <source>Quit</source>
         <translation>退出</translation>
     </message>

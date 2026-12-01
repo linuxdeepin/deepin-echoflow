@@ -67,31 +67,37 @@ VoiceSession::ThreadLauncher defaultThreadLauncher()
 } // namespace
 
 VoiceSession::VoiceSession(Config cfg, IRecorder& recorder, IAsrEngine& asr,
-    ICommitter& committer, IUiNotifier& ui, ThreadLauncher threadLauncher)
+    ICommitter& committer, IUiNotifier& ui, ThreadLauncher threadLauncher,
+    std::chrono::milliseconds maxRecordingDuration)
     : cfg_(std::move(cfg))
     , recorder_(&recorder)
     , asr_(&asr)
     , committer_(committer)
     , ui_(ui)
     , threadLauncher_(threadLauncher ? std::move(threadLauncher) : defaultThreadLauncher())
+    , maxRecordingDuration_(maxRecordingDuration)
 {
     nextGeneration_ = static_cast<std::uint64_t>(
         std::chrono::steady_clock::now().time_since_epoch().count());
     setupAudioLevelCallback();
+    startDurationMonitor();
 }
 
 VoiceSession::VoiceSession(Config cfg, ILiveVoicePipeline& livePipeline,
-    ICommitter& committer, IUiNotifier& ui, ThreadLauncher threadLauncher)
+    ICommitter& committer, IUiNotifier& ui, ThreadLauncher threadLauncher,
+    std::chrono::milliseconds maxRecordingDuration)
     : cfg_(std::move(cfg))
     , livePipeline_(&livePipeline)
     , committer_(committer)
     , ui_(ui)
     , threadLauncher_(threadLauncher ? std::move(threadLauncher) : defaultThreadLauncher())
     , partialCallbackState_(std::make_shared<PartialCallbackState>())
+    , maxRecordingDuration_(maxRecordingDuration)
 {
     nextGeneration_ = static_cast<std::uint64_t>(
         std::chrono::steady_clock::now().time_since_epoch().count());
     setupAudioLevelCallback();
+    startDurationMonitor();
     partialCallbackState_->ui = &ui_;
     partialCallbackState_->committer = &committer_;
     livePipeline_->setPartialTextCallback(
@@ -146,6 +152,57 @@ void VoiceSession::setupAudioLevelCallback()
     };
     if (livePipeline_) livePipeline_->setAudioLevelCallback(std::move(callback));
     else recorder_->setAudioLevelCallback(std::move(callback));
+}
+
+void VoiceSession::startDurationMonitor()
+{
+    durationMonitorThread_ = std::thread([this] {
+        std::unique_lock<std::mutex> lock(mutex_);
+        while (!shuttingDown_) {
+            condition_.wait(lock, [this] {
+                return shuttingDown_ || state_ == SessionState::Recording;
+            });
+            if (shuttingDown_) return;
+
+            const auto generation = runningGeneration_;
+            const auto deadline = recordingStartedAt_ + maxRecordingDuration_;
+            const bool endedEarly = condition_.wait_until(lock, deadline, [this, generation] {
+                return shuttingDown_ || state_ != SessionState::Recording
+                    || runningGeneration_ != generation;
+            });
+            if (shuttingDown_) return;
+            if (endedEarly) continue;
+            lock.unlock();
+            const auto result = startFinalization(true);
+            if (result != "TRANSCRIBING") {
+                for (int attempt = 1; attempt < 3; ++attempt) {
+                    {
+                        std::unique_lock<std::mutex> retryLock(mutex_);
+                        const auto retryGeneration = runningGeneration_;
+                        condition_.wait_for(retryLock, std::chrono::milliseconds(250), [this, retryGeneration] {
+                            return shuttingDown_ || state_ != SessionState::Recording
+                                || runningGeneration_ != retryGeneration;
+                        });
+                        if (shuttingDown_ || state_ != SessionState::Recording
+                            || runningGeneration_ != generation) break;
+                    }
+                    if (startFinalization(true) == "TRANSCRIBING") break;
+                }
+
+                bool stillTimedOutRecording = false;
+                {
+                    std::lock_guard<std::mutex> retryLock(mutex_);
+                    stillTimedOutRecording = !shuttingDown_
+                        && state_ == SessionState::Recording && runningGeneration_ == generation;
+                }
+                if (stillTimedOutRecording) {
+                    log("voice recording timeout could not start finalization; cancelling capture");
+                    cancelActiveSession();
+                }
+            }
+            lock.lock();
+        }
+    });
 }
 
 void VoiceSession::setAudioLevelAccepting(bool accepting)
@@ -253,6 +310,7 @@ VoiceSession::~VoiceSession()
         std::lock_guard<std::mutex> lock(mutex_);
         shuttingDown_ = true;
         if (state_ == SessionState::Recording) {
+            recordingTimedOut_ = false;
             cancelRecording = true;
             shutdownGeneration = runningGeneration_;
             setStateLocked(SessionState::Idle);
@@ -264,6 +322,7 @@ VoiceSession::~VoiceSession()
         }
     }
     condition_.notify_all();
+    if (durationMonitorThread_.joinable()) durationMonitorThread_.join();
     if (streamingPolisher_) streamingPolisher_->cancel();
 
     // Close the finalization/commit gate before callback teardown can block.
@@ -486,7 +545,12 @@ std::string VoiceSession::startRecording(RecordingSource source, std::uint64_t r
     }
     if (!beginError.empty()) {
         log("voice session begin failed: " + beginError);
-        return failStart(beginError);
+        const auto result = failStart(beginError);
+        if (beginError.find("no-eligible-input-context") != std::string::npos
+            || beginError.find("no input focus") != std::string::npos) {
+            ui_.send("INPUT_FIELD_REQUIRED");
+        }
+        return result;
     }
 
     try {
@@ -519,7 +583,15 @@ std::string VoiceSession::startRecording(RecordingSource source, std::uint64_t r
                 log(std::string("voice start rollback failed: ") + cancelError.what());
             }
         }
-        return failStart(e.what());
+        const std::string error = e.what();
+        const auto result = failStart(error);
+        std::string lower = error;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+                       [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        if (lower.find("busy") != std::string::npos || lower.find("in use") != std::string::npos) {
+            ui_.send("MICROPHONE_BUSY");
+        }
+        return result;
     }
 
     std::uint64_t phaseVersion;
@@ -529,6 +601,8 @@ std::string VoiceSession::startRecording(RecordingSource source, std::uint64_t r
         cancelRequested_ = false;
         commitClaimed_ = false;
         finalizationStartPublished_ = false;
+        recordingStartedAt_ = std::chrono::steady_clock::now();
+        recordingTimedOut_ = false;
         phaseVersion = setStateLocked(SessionState::Recording);
     }
     recordingSource_ = source;
@@ -546,12 +620,13 @@ std::string VoiceSession::startRecording(RecordingSource source, std::uint64_t r
         }
     }
     publishPhase(SessionState::Recording, phaseVersion);
+    condition_.notify_all();
     setAudioLevelAccepting(true);
     setPartialTextAccepting(true);
     return "RECORDING";
 }
 
-std::string VoiceSession::startFinalization()
+std::string VoiceSession::startFinalization(bool recordingTimeout)
 {
     std::uint64_t generation = 0;
     std::uint64_t phaseVersion = 0;
@@ -565,6 +640,7 @@ std::string VoiceSession::startFinalization()
         // The pipeline is about to be finalized; stop accepting streaming
         // partials. The worker waits for TRANSCRIBING to be published before
         // touching capture/ASR, so notifier calls stay outside this mutex.
+        recordingTimedOut_ = recordingTimeout;
         phaseVersion = setStateLocked(SessionState::Transcribing);
         finalizationRunning_ = true;
         finalizationStartPublished_ = false;
@@ -576,6 +652,7 @@ std::string VoiceSession::startFinalization()
             if (livePipeline_) livePipeline_->beginFinalization();
         } catch (const std::system_error& e) {
             launchError = e.what();
+            recordingTimedOut_ = false;
             phaseVersion = setStateLocked(SessionState::Recording);
             finalizationRunning_ = false;
             finalizationStartPublished_ = false;
@@ -649,6 +726,7 @@ void VoiceSession::finalize(std::uint64_t generation)
                 text = asr_->transcribe(audio);
             }
         } catch (const std::exception& e) {
+            recognitionFailed = true;
             log(std::string("asr transcribe failed: ") + e.what());
         }
     }
@@ -661,9 +739,12 @@ void VoiceSession::finalize(std::uint64_t generation)
     if (cfg_.logTranscripts) {
         log("transcript: " + text);
     }
-    if (streamingPolisher_) {
-        if (!text.empty()) text = polishText(text);
-        else streamingPolisher_->cancel();
+    const bool noSpeechDetected = text.empty() && !recognitionFailed;
+    if (text.empty()) {
+        if (streamingPolisher_) streamingPolisher_->cancel();
+    } else if (streamingPolisher_) {
+        ui_.send("POLISHING");
+        text = polishText(text);
     }
     setPartialTextAccepting(false);
     if (cfg_.stripTrailingPunctuation) {
@@ -710,6 +791,8 @@ void VoiceSession::finalize(std::uint64_t generation)
     }
 
     bool notifyIdle = false;
+    bool notifyRecordingTimeout = false;
+    bool notifyNoSpeech = false;
     std::uint64_t idleVersion = 0;
     {
         std::unique_lock<std::mutex> lock(mutex_);
@@ -725,12 +808,17 @@ void VoiceSession::finalize(std::uint64_t generation)
             finalizationRunning_ = false;
             finalizationStartPublished_ = false;
             commitClaimed_ = false;
-            cancelRequested_ = false;
             notifyIdle = !shuttingDown_;
+            notifyRecordingTimeout = recordingTimedOut_ && notifyIdle;
+            notifyNoSpeech = noSpeechDetected && notifyIdle;
+            cancelRequested_ = false;
+            recordingTimedOut_ = false;
         }
     }
     if (notifyIdle) {
-        publishPhase(SessionState::Idle, idleVersion);
+        const std::string followup = notifyRecordingTimeout ? "RECORDING_TIMEOUT"
+            : notifyNoSpeech ? "NO_SPEECH" : std::string{};
+        publishPhase(SessionState::Idle, idleVersion, false, followup);
     }
 }
 
@@ -808,6 +896,7 @@ std::string VoiceSession::cancelActiveSession()
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (state_ == SessionState::Recording) {
+            recordingTimedOut_ = false;
             cancelRecording = true;
             cancellationGeneration = runningGeneration_;
             notificationVersion = setStateLocked(SessionState::Idle);
@@ -819,6 +908,7 @@ std::string VoiceSession::cancelActiveSession()
             // in-flight phase honestly; cancellation can no longer suppress it.
             result = "TRANSCRIBING";
         } else if (state_ == SessionState::Transcribing || state_ == SessionState::Cancelling) {
+            recordingTimedOut_ = false;
             cancellationGeneration = runningGeneration_;
             cancelRequested_ = true;
             notification = SessionState::Cancelling;
@@ -830,6 +920,8 @@ std::string VoiceSession::cancelActiveSession()
             hasNotification = true;
         }
     }
+
+    condition_.notify_all();
 
     if (cancelRecording || publishCancellation) {
         setAudioLevelAccepting(false);
@@ -905,13 +997,15 @@ std::pair<SessionState, std::uint64_t> VoiceSession::phaseSnapshot() const
 }
 
 void VoiceSession::publishPhase(
-    SessionState state, std::uint64_t version, bool suppressIfStale)
+    SessionState state, std::uint64_t version, bool suppressIfStale, std::string followupMessage)
 {
     bool drain = false;
     {
         std::lock_guard<std::mutex> lock(phaseNotificationMutex_);
-        phaseNotifications_.push_back(
-            PhaseNotification { state, version, suppressIfStale });
+        if (!followupMessage.empty()) {
+            phaseNotifications_.push_back(PhaseNotification {SessionState::Idle, 0, false, std::move(followupMessage)});
+        }
+        phaseNotifications_.push_back(PhaseNotification { state, version, suppressIfStale, {} });
         if (!phaseNotificationDraining_) {
             phaseNotificationDraining_ = true;
             drain = true;
@@ -940,7 +1034,7 @@ void VoiceSession::publishPhase(
 
             if (publish) {
                 try {
-                    ui_.send(phaseName(next.state));
+                    ui_.send(next.uiMessage.empty() ? phaseName(next.state) : next.uiMessage);
                 } catch (const std::exception& e) {
                     log(std::string("voice phase notification failed: ") + e.what());
                 } catch (...) {

@@ -77,6 +77,7 @@ systemctl --user stop deepin-echoflow.socket 2>/dev/null || true
 
 systemctl --user disable --now deepin-echoflow-ui.service 2>/dev/null || true
 "$ROOT_DIR/scripts/deepin-echoflow-session-stop" "$PREFIX/bin"
+"$ROOT_DIR/scripts/deepin-echoflow-clear-qml-cache"
 
 cmake --install "$BUILD_DIR"
 

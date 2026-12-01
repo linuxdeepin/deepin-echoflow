@@ -28,6 +28,17 @@ exit 1
 SCRIPT
 cat > "$tmp/loginctl" <<'SCRIPT'
 #!/bin/sh
+if [ "$1" = show-session ] && [ "$3" = -p ] && [ "$4" = State ]; then
+    session_marker="$TEST_LOG.session_seen.$2"
+    if [ ! -e "$session_marker" ]; then
+        : > "$session_marker"
+        printf 'active\n'
+    else
+        [ -z "${TEST_SESSION_WATCH_LEAK_MARKER:-}" ] || : > "$TEST_SESSION_WATCH_LEAK_MARKER"
+        printf 'closing\n'
+    fi
+    exit 0
+fi
 if [ "$1" = list-sessions ]; then
     if [ "${TEST_HEADLESS:-0}" = 0 ]; then
         printf '%s\n' gone x11 duplicate greeter tty remote inactive root wayland
@@ -101,6 +112,7 @@ cat > "$tmp/deepin-echoflow-session-stop" <<'SCRIPT'
 printf 'stop previous UI\n' >> "$TEST_LOG"
 SCRIPT
 cp "$ROOT/scripts/deepin-echoflow-session-start" "$tmp/"
+cp "$ROOT/scripts/deepin-echoflow-clear-qml-cache" "$tmp/"
 chmod +x "$tmp"/*
 
 expect_log() {
@@ -145,7 +157,12 @@ expect_log 'deb-systemd-invoke --user stop deepin-echoflow-install-*.scope' \
            'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/deepin-echoflow-session-stop' \
            'deb-systemd-invoke --user stop deepin-echoflow.socket deepin-echoflow.service'
 
-env -i DISPLAY=:42 XAUTHORITY="$tmp/path with spaces" XDG_SESSION_ID=live /usr/bin/sleep 60 &
+cache_home="$tmp/user-cache"
+qml_cache="$cache_home/deepin/deepin-echoflow-ui"
+mkdir -p "$qml_cache"
+printf stale > "$qml_cache/stale.qmlc"
+env -i DISPLAY=:42 XAUTHORITY="$tmp/path with spaces" XDG_SESSION_ID=live \
+    XDG_CACHE_HOME="$cache_home" /usr/bin/sleep 60 &
 desktop_pid=$!
 for ((attempt = 0; attempt < 50; ++attempt)); do
     if [[ $(readlink "/proc/$desktop_pid/exe") == /usr/bin/sleep ]]; then break; fi
@@ -155,12 +172,13 @@ done
 reload='systemctl --user daemon-reload'
 start='systemctl --user start deepin-echoflow.socket'
 clear='systemctl --user unset-environment WAYLAND_DISPLAY QT_QPA_PLATFORM'
-import='systemctl --user import-environment DISPLAY XAUTHORITY XDG_SESSION_ID XDG_SESSION_TYPE'
+import='systemctl --user import-environment DISPLAY XAUTHORITY XDG_SESSION_ID XDG_SESSION_TYPE XDG_CACHE_HOME'
 resume='systemctl --user try-restart deepin-echoflow.service'
 prefix=('Fcitx GetConnectionUnixProcessID' "$reload" "$clear" "$import" "$start" 'stop previous UI' "$resume" 'Fcitx NameHasOwner')
 ui="UI DISPLAY=<:42> XAUTHORITY=<$tmp/path with spaces> WAYLAND_DISPLAY=<>"
 run_isolated TEST_FCITX_PID="$desktop_pid" "$launcher" --after-install live
 expect_log "${prefix[@]}" 'Fcitx CanRestart' 'Fcitx Restart' "$ui"
+[[ ! -e "$qml_cache" ]]
 
 warning=$(run_isolated TEST_DDE_PID="$desktop_pid" TEST_CAN_RESTART=false "$launcher" --after-install live 2>&1)
 [[ "$warning" == *'does not support self-restart'* && "$warning" != *'-rd'* ]]
@@ -210,7 +228,29 @@ expect_log 'Fcitx GetConnectionUnixProcessID' "$reload" \
            "$start" 'stop previous UI' "$resume" 'Fcitx NameHasOwner' 'Fcitx CanRestart' 'Fcitx Restart' \
            "UI DISPLAY=<> XAUTHORITY=<> WAYLAND_DISPLAY=<$wayland_socket>"
 
+cat > "$tmp/deepin-echoflow-ui" <<'SCRIPT'
+#!/bin/sh
+printf 'UI started\n' >> "$TEST_LOG"
+trap 'printf "UI stopped on TERM\\n" >> "$TEST_LOG"; exit 0' TERM
+while :; do sleep 0.05; done
+SCRIPT
+chmod +x "$tmp/deepin-echoflow-ui"
+run_isolated XDG_SESSION_ID=closing-session "$launcher"
+expect_log 'systemctl --user import-environment XDG_SESSION_ID' \
+           "$start" 'UI started' 'UI stopped on TERM'
+
+cat > "$tmp/deepin-echoflow-ui" <<'SCRIPT'
+#!/bin/sh
+printf 'UI DISPLAY=<%s> XAUTHORITY=<%s> WAYLAND_DISPLAY=<%s>\n' "${DISPLAY:-}" "${XAUTHORITY:-}" "${WAYLAND_DISPLAY:-}" >> "$TEST_LOG"
+SCRIPT
+chmod +x "$tmp/deepin-echoflow-ui"
 run_isolated DISPLAY=:0 "$launcher"
 expect_log 'systemctl --user import-environment DISPLAY' "$start" 'UI DISPLAY=<:0> XAUTHORITY=<> WAYLAND_DISPLAY=<>'
+
+run_isolated TEST_SESSION_WATCH_LEAK_MARKER="$tmp/watcher-leaked" XDG_SESSION_ID=normal-exit "$launcher"
+expect_log 'systemctl --user import-environment XDG_SESSION_ID' "$start" \
+           'UI DISPLAY=<> XAUTHORITY=<> WAYLAND_DISPLAY=<>'
+sleep 1.2
+[[ ! -e "$tmp/watcher-leaked" ]]
 
 echo 'ok   - Debian install recovers the selected desktop environment and removes session processes on uninstall'

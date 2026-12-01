@@ -18,6 +18,7 @@
 class CapsuleController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(double audioLevel READ audioLevel NOTIFY audioLevelChanged)
+    Q_PROPERTY(QString microphoneState READ microphoneState NOTIFY audioLevelChanged)
     Q_PROPERTY(QVariantList audioLevels READ audioLevels NOTIFY audioLevelsChanged)
     Q_PROPERTY(QString recordingDuration READ recordingDuration NOTIFY recordingDurationChanged)
 
@@ -31,6 +32,8 @@ public:
     static constexpr int kCaretGap = 6;
     static constexpr int kDefaultHintTimeoutMs = 3000;
     static constexpr int kAudioLevelTimeoutMs = 250;
+    static constexpr double kLoudAudioThreshold = 0.85;
+    static constexpr int kNoticeTimeoutMs = 2500;
     static constexpr int kHintSettleMs = 30;
     // A focus report this close to a left press is taken as caused by it.
     static constexpr int kClickFocusWindowMs = 400;
@@ -46,6 +49,10 @@ public:
     bool persistent() const;
     bool idle() const;
     double audioLevel() const { return audioLevel_; }
+    QString microphoneState() const {
+        if (audioLevel_ >= kLoudAudioThreshold) return QStringLiteral("loud");
+        return audioLevel_ > 0.0 ? QStringLiteral("speaking") : QStringLiteral("no_speech");
+    }
     QVariantList audioLevels() const { return audioLevels_; }
     QString recordingDuration() const;
     void setHintTimeout(int milliseconds);
@@ -80,6 +87,11 @@ private:
     enum class Phase {
         Idle,
         Recording,
+        MicrophoneBusy,
+        InputFieldRequired,
+        NoSpeech,
+        RecordingTimeout,
+        Polishing,
         Transcribing,
         Cancelling,
     };
@@ -102,9 +114,11 @@ private:
 
     SendCommand sendCommand_;
     Phase phase_ = Phase::Idle;
+    QTimer noticeTimer_;
     QString message_;
     double audioLevel_ = 0;
-    QVariantList audioLevels_{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    QVariantList audioLevels_{0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0};
     QTimer audioLevelTimer_;
     QElapsedTimer recordingClock_;
     QTimer recordingClockTimer_;

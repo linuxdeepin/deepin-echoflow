@@ -166,14 +166,14 @@ void TestAudioLevelMeter::waveformComesFromOneAudioWindow()
     const auto window = frequencies(16000, {{300, 0.04}, {2200, 0.12}});
     meter.append(window.data(), window.size());
     QCOMPARE(frames.size(), size_t(1));
-    QVERIFY(frames[0].bars[1] > 0.1);
-    QVERIFY(frames[0].bars[4] > frames[0].bars[1] * 2);
+    QVERIFY(frames[0].bars[2] > 0.1);
+    QVERIFY(frames[0].bars[7] > frames[0].bars[2] * 2);
     QVERIFY(frames[0].bars[0] < 0.01);
-    QVERIFY(frames[0].bars[6] < 0.01);
+    QVERIFY(frames[0].bars[9] < 0.01);
     const auto silence = tone(0);
     meter.append(silence.data(), silence.size());
     QCOMPARE(frames.size(), size_t(2));
-    QCOMPARE(frames[1].bars, (std::array<double, 7>{0, 0, 0, 0, 0, 0, 0}));
+    QCOMPARE(frames[1].bars, (std::array<double, 10>{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}));
 }
 
 void TestAudioLevelMeter::waveformIsIndependentOfPacketBoundaries()
@@ -205,14 +205,14 @@ void TestAudioLevelMeter::spectrumKeepsBandEnergyAndAbsoluteVolume()
     const auto quiet = frequencies(16000, {{300, 0.03}, {2200, 0.12}});
     meter.append(quiet.data(), quiet.size());
     const auto first = frame;
-    QVERIFY(first.bars[4] > first.bars[1]);
-    QVERIFY(std::abs(first.bars[1] / first.bars[4] - 0.25) < 0.01);
+    QVERIFY(first.bars[7] > first.bars[2]);
+    QVERIFY(std::abs(first.bars[2] / first.bars[7] - 0.25) < 0.01);
     QVERIFY(*std::max_element(first.bars.begin(), first.bars.end()) < 0.9);
     const auto loud = frequencies(16000, {{300, 0.06}, {2200, 0.24}});
     meter.append(loud.data(), loud.size());
     QVERIFY(frame.level > first.level);
-    QVERIFY(frame.bars[4] > first.bars[4]); // No per-frame stretch to maximum.
-    QVERIFY(std::abs(frame.bars[1] / frame.bars[4] - first.bars[1] / first.bars[4]) < 0.001);
+    QVERIFY(frame.bars[7] > first.bars[7]); // No per-frame stretch to maximum.
+    QVERIFY(std::abs(frame.bars[2] / frame.bars[7] - first.bars[2] / first.bars[7]) < 0.001);
 }
 
 void TestAudioLevelMeter::steadyToneHasStableSpectrum()
@@ -224,10 +224,10 @@ void TestAudioLevelMeter::steadyToneHasStableSpectrum()
     meter.append(input.data(), input.size());
     QCOMPARE(frames.size(), size_t(2));
     QCOMPARE(frames[0].bars, frames[1].bars);
-    QCOMPARE(std::distance(frames[0].bars.begin(), std::max_element(frames[0].bars.begin(), frames[0].bars.end())), 2);
+    QCOMPARE(std::distance(frames[0].bars.begin(), std::max_element(frames[0].bars.begin(), frames[0].bars.end())), 4);
     const auto silence = tone(0);
     meter.append(silence.data(), silence.size());
-    QCOMPARE(frames.back().bars, (std::array<double, 7>{0, 0, 0, 0, 0, 0, 0}));
+    QCOMPARE(frames.back().bars, (std::array<double, 10>{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}));
 }
 
 void TestAudioLevelMeter::spectrumRespondsToFrequency_data()
@@ -235,7 +235,7 @@ void TestAudioLevelMeter::spectrumRespondsToFrequency_data()
     QTest::addColumn<int>("rate");
     QTest::addColumn<int>("frequency");
     QTest::addColumn<int>("band");
-    const std::array<int, 7> centers{140, 300, 600, 1200, 2100, 3300, 5600};
+    const std::array<int, 10> centers{110, 180, 280, 440, 700, 1050, 1550, 2300, 3400, 5600};
     for (int rate : {8000, 16000, 44100, 48000}) {
         for (size_t band = 0; band < centers.size(); ++band) {
             if (centers[band] >= rate / 2) continue;
@@ -259,7 +259,7 @@ void TestAudioLevelMeter::spectrumRespondsToFrequency()
     for (size_t i = 0; i < frame.bars.size(); ++i) {
         if (i != static_cast<size_t>(band)) QVERIFY(frame.bars[i] < frame.bars[static_cast<size_t>(band)] / 4);
     }
-    if (rate == 8000) QCOMPARE(frame.bars[6], 0.0); // No bins above Nyquist.
+    if (rate == 8000) QCOMPARE(frame.bars[9], 0.0); // No bins above Nyquist.
 }
 
 void TestAudioLevelMeter::stereoPhaseDoesNotCancelSpectrum()
@@ -313,7 +313,7 @@ void TestAudioLevelMeter::waveformSpeechGateRejectsBackground()
     for (size_t i = 0; i < gated.size(); ++i) {
         QVERIFY(raw[i].level > 0.4); // Background previously drove high columns.
         QCOMPARE(gated[i].level, 0.0);
-        QCOMPARE(gated[i].bars, (std::array<double, 7>{0, 0, 0, 0, 0, 0, 0}));
+        QCOMPARE(gated[i].bars, (std::array<double, 10>{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}));
     }
 }
 
@@ -337,7 +337,7 @@ void TestAudioLevelMeter::waveformSpeechGateShowsSpeechAndClearsAtSilence()
     const std::vector<int16_t> silence(1600, 0);
     meter.append(silence.data(), silence.size());
     QCOMPARE(frames.back().level, 0.0);
-    QCOMPARE(frames.back().bars, (std::array<double, 7>{0, 0, 0, 0, 0, 0, 0}));
+    QCOMPARE(frames.back().bars, (std::array<double, 10>{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}));
     meter.append(silence.data(), silence.size());
     QCOMPARE(frames.back().level, 0.0);
 }
@@ -355,7 +355,7 @@ void TestAudioLevelMeter::waveformSpeechGateAcceptsLocalSpeechFixture()
     const std::vector<int16_t> silence(1600, 0);
     meter.append(silence.data(), silence.size());
     QCOMPARE(frames.back().level, 0.0);
-    QCOMPARE(frames.back().bars, (std::array<double, 7>{0, 0, 0, 0, 0, 0, 0}));
+    QCOMPARE(frames.back().bars, (std::array<double, 10>{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}));
 }
 
 void TestAudioLevelMeter::backgroundChangesDoNotForceFullHeight()
@@ -372,7 +372,7 @@ void TestAudioLevelMeter::backgroundChangesDoNotForceFullHeight()
         }
         for (size_t i = frames.size() - 5; i < frames.size(); ++i) {
             QCOMPARE(frames[i].level, 0.0);
-            QCOMPARE(frames[i].bars, (std::array<double, 7>{0, 0, 0, 0, 0, 0, 0}));
+            QCOMPARE(frames[i].bars, (std::array<double, 10>{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}));
         }
     }
     // A voiced, structured signal can still open the display above the newly

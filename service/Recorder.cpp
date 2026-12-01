@@ -6,7 +6,9 @@
 #include "AudioLevelMeter.h"
 #include "log.h"
 
+#include <cerrno>
 #include <csignal>
+#include <cstring>
 #include <ctime>
 #include <exception>
 #include <spawn.h>
@@ -134,11 +136,26 @@ void PipeWireRecorder::start()
     argv.push_back(nullptr);
 
     pid_t pid = -1;
-    if (posix_spawnp(&pid, "pw-record", nullptr, nullptr, argv.data(), environ) != 0) {
-        log("posix_spawnp pw-record failed");
+    const int spawnError = posix_spawnp(&pid, "pw-record", nullptr, nullptr, argv.data(), environ);
+    if (spawnError != 0) {
+        log("posix_spawnp pw-record failed: " + std::string(std::strerror(spawnError)));
         child_ = -1;
         path_.clear();
-        return;
+        throw std::runtime_error("pw-record unavailable: " + std::string(std::strerror(spawnError)));
+    }
+
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        int status = 0;
+        const pid_t result = waitpid(pid, &status, WNOHANG);
+        if (result == pid) {
+            path_.clear();
+            throw std::runtime_error("pw-record exited during startup");
+        }
+        if (result < 0 && errno != EINTR) {
+            path_.clear();
+            throw std::runtime_error("pw-record startup check failed: " + std::string(std::strerror(errno)));
+        }
+        usleep(10000);
     }
 
     child_ = pid;

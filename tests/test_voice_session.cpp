@@ -775,6 +775,7 @@ private slots:
     void directlyNotifiedBlurCancelsWithoutRelayingFocus();
     void startOnlyStartsFromIdle();
     void stopOnlyFinalizesRecording();
+    void recordingDurationLimitFinalizesAndReportsTimeout();
     void keyboardStopOnlyFinalizesMatchingRecording();
     void handsFreeConfirmationFailureCancelsRecording();
     void handsFreeStopCanRetryAfterFinalizationLaunchFailure();
@@ -1056,6 +1057,22 @@ struct KeyboardCommitter : FakeCommitter {
 };
 
 } // namespace
+
+void TestVoiceSession::recordingDurationLimitFinalizesAndReportsTimeout()
+{
+    FakeRecorder recorder;
+    FakeAsr asr("duration limited");
+    FakeCommitter committer;
+    FakeUi ui;
+    VoiceSession session(Config::defaultConfig(), recorder, asr, committer, ui, {}, 25ms);
+
+    QCOMPARE(session.handleCommand("START"), std::string("RECORDING"));
+    QVERIFY(ui.waitForMessage("RECORDING_TIMEOUT", 2000ms));
+    QTRY_COMPARE(session.state(), SessionState::Idle);
+    QVERIFY(ui.waitForMessage("IDLE"));
+    QCOMPARE(recorder.stops(), 1);
+    QCOMPARE(committer.texts(), (std::vector<std::string>{"duration limited"}));
+}
 
 void TestVoiceSession::keyboardStopOnlyFinalizesMatchingRecording()
 {
@@ -1409,6 +1426,7 @@ void TestVoiceSession::transcribeExceptionReturnsToIdle()
     QVERIFY(ui.waitForMessage("IDLE"));
     QVERIFY(committer.texts().empty());
     const auto messages = ui.messages();
+    QVERIFY(std::find(messages.begin(), messages.end(), "NO_SPEECH") == messages.end());
     QCOMPARE(
         QString::fromStdString(messages.at(messages.size() - 2)), QStringLiteral("TRANSCRIBING"));
     QCOMPARE(QString::fromStdString(messages.back()), QStringLiteral("IDLE"));
@@ -1510,6 +1528,8 @@ void TestVoiceSession::livePipelineStartFailureRollsBack()
     QCOMPARE(pipeline.starts(), 1);
     QCOMPARE(pipeline.cancels(), 1);
     QVERIFY(committer.cancelled);
+    const auto messages = ui.messages();
+    QVERIFY(std::find(messages.begin(), messages.end(), "MICROPHONE_BUSY") == messages.end());
 }
 
 void TestVoiceSession::beginFailureCancelsAcceptedGeneration_data()
@@ -1797,12 +1817,14 @@ void TestVoiceSession::liveEmptyResultDoesNotCommit()
         QString::fromStdString(session.handleCommand("CTRL_DOWN")), QStringLiteral("TRANSCRIBING"));
     QTRY_COMPARE(session.state(), SessionState::Idle);
     QVERIFY(ui.waitForMessage("IDLE"));
+    QVERIFY(ui.waitForMessage("NO_SPEECH"));
     QCOMPARE(pipeline.finishes(), 1);
     QVERIFY(committer.texts().empty());
     const auto messages = ui.messages();
-    QCOMPARE(
-        QString::fromStdString(messages.at(messages.size() - 2)), QStringLiteral("TRANSCRIBING"));
-    QCOMPARE(QString::fromStdString(messages.back()), QStringLiteral("IDLE"));
+    QVERIFY(std::find(messages.begin(), messages.end(), "NO_SPEECH") != messages.end());
+    QCOMPARE(messages.at(messages.size() - 3), std::string("TRANSCRIBING"));
+    QCOMPARE(messages.at(messages.size() - 2), std::string("NO_SPEECH"));
+    QCOMPARE(messages.back(), std::string("IDLE"));
 }
 
 void TestVoiceSession::liveFinishFailurePreservesRecognizedPreview()
@@ -1946,7 +1968,9 @@ void TestVoiceSession::liveAudioLevelsOnlyFlowDuringRecording()
     ui.clear();
     callback(AudioLevelFrame{0.75, {0.1, 0.3, 0.9, 0.4, 0.0}});
     callback(AudioLevelFrame{0});
-    QCOMPARE(ui.messages(), (std::vector<std::string>{"AUDIO_LEVEL 750 100 300 900 400 0 0 0", "AUDIO_LEVEL 0 0 0 0 0 0 0 0"}));
+    QCOMPARE(ui.messages(), (std::vector<std::string>{
+        "AUDIO_LEVEL 750 100 300 900 400 0 0 0 0 0 0",
+        "AUDIO_LEVEL 0 0 0 0 0 0 0 0 0 0 0"}));
     session.handleCommand("STOP");
     QVERIFY(pipeline.waitForFinishEntered());
     ui.clear();
@@ -1972,7 +1996,7 @@ void TestVoiceSession::fileRecorderAudioLevelsFlowDuringRecording()
     const auto callback = recorder.levelCallback();
     QVERIFY(callback);
     callback(AudioLevelFrame{0.4});
-    QCOMPARE(ui.messages().back(), std::string("AUDIO_LEVEL 400 0 0 0 0 0 0 0"));
+    QCOMPARE(ui.messages().back(), std::string("AUDIO_LEVEL 400 0 0 0 0 0 0 0 0 0 0"));
     session.handleCommand("CANCEL");
     ui.clear();
     callback(AudioLevelFrame{1});
@@ -2009,7 +2033,7 @@ void TestVoiceSession::audioLevelsDoNotWaitForPreedit()
     ScopeExit release{[&] { ui.releasePartial(); }};
     QVERIFY(ui.waitForPartialEntered());
     pipeline.levelCallback()(AudioLevelFrame{0.5});
-    QVERIFY(ui.waitForMessage("AUDIO_LEVEL 500 0 0 0 0 0 0 0"));
+    QVERIFY(ui.waitForMessage("AUDIO_LEVEL 500 0 0 0 0 0 0 0 0 0 0"));
     ui.releasePartial();
     partial.get();
     session.handleCommand("CANCEL");
@@ -2545,9 +2569,10 @@ void TestVoiceSession::staleStatusCannotOvertakeFinalIdle()
     QCOMPARE(QString::fromStdString(status.get()), QStringLiteral("TRANSCRIBING"));
     QVERIFY(ui.waitForMessage("IDLE"));
     const auto messages = ui.messages();
-    QCOMPARE(messages.size(), std::size_t(2));
+    QCOMPARE(messages.size(), std::size_t(3));
     QCOMPARE(QString::fromStdString(messages[0]), QStringLiteral("TRANSCRIBING"));
-    QCOMPARE(QString::fromStdString(messages[1]), QStringLiteral("IDLE"));
+    QCOMPARE(QString::fromStdString(messages[1]), QStringLiteral("NO_SPEECH"));
+    QCOMPARE(QString::fromStdString(messages[2]), QStringLiteral("IDLE"));
 }
 
 void TestVoiceSession::queuedCancellationStillPrecedesFinalIdle()

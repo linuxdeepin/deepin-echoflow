@@ -177,4 +177,5 @@ install(FILES "${CMAKE_BINARY_DIR}/deepin-echoflow-autostart.desktop"
 install(PROGRAMS
     "${CMAKE_SOURCE_DIR}/scripts/deepin-echoflow-session-start"
     "${CMAKE_SOURCE_DIR}/scripts/deepin-echoflow-session-stop"
+    "${CMAKE_SOURCE_DIR}/scripts/deepin-echoflow-clear-qml-cache"
     DESTINATION "${CMAKE_INSTALL_BINDIR}")
