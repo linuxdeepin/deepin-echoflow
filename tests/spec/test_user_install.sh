@@ -117,10 +117,7 @@ assert_logged "systemctl --user disable --now deepin-echoflow.service"
 assert_logged "systemctl --user stop deepin-echoflow.socket"
 assert_logged "deepin-echoflow-session-start --socket-only"
 installed_autostart="$DEFAULT_HOME/autostart/deepin-echoflow-autostart.desktop"
-[[ -f "$installed_autostart" ]] || fail "user autostart desktop entry was not installed"
-grep -qFx 'NoDisplay=true' "$installed_autostart" || fail "user autostart entry is visible"
-grep -qFx "Exec=\"$DEFAULT_HOME/prefix with spaces/bin/deepin-echoflow-session-start\"" "$installed_autostart" || fail "user autostart entry does not launch the session"
-desktop-file-validate "$installed_autostart"
+[[ ! -e "$installed_autostart" ]] || fail "user installer created a per-user autostart override"
 assert_logged "fcitx5 -rd"
 assert_ordered \
   "systemctl --user disable --now deepin-echoflow.service" \
@@ -190,7 +187,7 @@ for old_entry in "$UPGRADE_HOME/systemd/echoflow.service" \
   "$UPGRADE_PREFIX/share/deepin-echoflow/deepin-echoflow-autostart.desktop"; do
   [[ ! -e "$old_entry" ]] || fail "legacy entry remains: $old_entry"
 done
-grep -qFx 'NoDisplay=true' "$UPGRADE_HOME/autostart/deepin-echoflow-autostart.desktop" || fail "upgrade kept a visible user autostart entry"
+[[ ! -e "$UPGRADE_HOME/autostart/deepin-echoflow-autostart.desktop" ]] || fail "upgrade kept a per-user autostart override"
 [[ -f "$UPGRADE_HOME/.local/share/fcitx5/addon/deepin-echoflow.conf" ]] || fail "renamed addon missing"
 assert_logged "systemctl --user disable --now echoflow.socket echoflow.service echoflow-ui.service"
 

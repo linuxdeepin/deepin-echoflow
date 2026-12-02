@@ -100,6 +100,17 @@ void CapsuleController::setHintTimeout(int milliseconds) {
     hintTimer_.setInterval(milliseconds);
 }
 
+void CapsuleController::setVoiceUiEnabled(bool enabled) {
+    if (voiceUiEnabled_ == enabled) return;
+    voiceUiEnabled_ = enabled;
+    if (!voiceUiEnabled_) {
+        hintRequested_ = false;
+        hintTimer_.stop();
+    }
+    updateHint();
+    publish();
+}
+
 void CapsuleController::setPersistent(bool persistent) {
     if (persistent_ == persistent) {
         return;
@@ -166,14 +177,18 @@ bool CapsuleController::applyServiceMessage(QString message) {
     }
 
     const auto previousPhase = phase_;
+    bool processingFinished = false;
     if (message == QStringLiteral("RECORDING")) {
+        recognitionProcessingActive_ = false;
         noticeTimer_.stop();
         phase_ = Phase::Recording;
         message_ = tr("Listening");
     } else if (message == QStringLiteral("TRANSCRIBING")) {
+        recognitionProcessingActive_ = true;
         phase_ = Phase::Transcribing;
         message_ = tr("Recognition in progress...");
     } else if (message == QStringLiteral("POLISHING")) {
+        recognitionProcessingActive_ = true;
         phase_ = Phase::Polishing;
         message_ = tr("Recognizing and polishing...");
     } else if (message == QStringLiteral("MICROPHONE_BUSY")) {
@@ -183,15 +198,20 @@ bool CapsuleController::applyServiceMessage(QString message) {
         phase_ = Phase::InputFieldRequired;
         message_ = tr("Activate an input field");
     } else if (message == QStringLiteral("NO_SPEECH")) {
+        recognitionProcessingActive_ = false;
         phase_ = Phase::NoSpeech;
         message_ = tr("No speech detected");
     } else if (message == QStringLiteral("RECORDING_TIMEOUT")) {
+        recognitionProcessingActive_ = false;
         phase_ = Phase::RecordingTimeout;
         message_ = tr("Recording timed out");
     } else if (message == QStringLiteral("CANCELLING")) {
+        recognitionProcessingActive_ = false;
         phase_ = Phase::Cancelling;
         message_ = tr("Cancelling");
     } else if (message == QStringLiteral("IDLE") || message == QStringLiteral("HIDE_TOOLTIP")) {
+        processingFinished = message == QStringLiteral("IDLE") && recognitionProcessingActive_;
+        recognitionProcessingActive_ = false;
         if (phase_ != Phase::NoSpeech && phase_ != Phase::MicrophoneBusy
             && phase_ != Phase::InputFieldRequired && phase_ != Phase::RecordingTimeout) {
             phase_ = Phase::Idle;
@@ -224,6 +244,7 @@ bool CapsuleController::applyServiceMessage(QString message) {
 
     updateHint();
     publish();
+    if (processingFinished) emit recognitionProcessingFinished();
     return true;
 }
 
@@ -414,7 +435,7 @@ void CapsuleController::publishHint() {
         ? (longPressHint_ ? tr("Hold the left mouse button or right Ctrl to talk")
                           : tr("Hold right Ctrl to talk"))
         : shortcutHint_;
-    const bool visible = hintRequested_ && focusHintEnabled_ && !persistent_
+    const bool visible = voiceUiEnabled_ && hintRequested_ && focusHintEnabled_ && !persistent_
         && phase_ == Phase::Idle && focused_ && hasCaret(caret_) && !text.isEmpty();
     const QPoint position = visible ? placeBesideCaret(caret_, kHintHeight) : hintPosition_;
 
@@ -434,6 +455,7 @@ void CapsuleController::publishHint() {
 }
 
 bool CapsuleController::capsuleVisible() const {
+    if (!voiceUiEnabled_) return false;
     return persistent_ || phase_ == Phase::Recording || phase_ == Phase::Transcribing
         || phase_ == Phase::Polishing || phase_ == Phase::MicrophoneBusy
         || phase_ == Phase::InputFieldRequired || phase_ == Phase::NoSpeech

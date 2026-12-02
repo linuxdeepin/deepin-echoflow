@@ -688,4 +688,27 @@
         <translation>请先下载润色模型，再开启润色功能。</translation>
     </message>
 </context>
+<context>
+    <name>SmartPolishPrompt</name>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Enable Smart Polish</source>
+        <translation>开启智能润色</translation>
+    </message>
+    <message>
+        <source>Intelligently handles spoken fillers like ‘uh’ and ‘um’.</source>
+        <translation>开启后，可对“啊、嗯”等口语智能处理</translation>
+    </message>
+    <message>
+        <source>Don&apos;t remind me</source>
+        <translation>不再提醒</translation>
+    </message>
+    <message>
+        <source>Enable now</source>
+        <translation>立即开启</translation>
+    </message>
+</context>
 </TS>

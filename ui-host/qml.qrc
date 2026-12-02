@@ -4,5 +4,6 @@
     <file alias="AudioWaveform.qml">../qml/AudioWaveform.qml</file>
     <file alias="EchoFlowTooltip.qml">../qml/EchoFlowTooltip.qml</file>
     <file alias="EchoFlowHint.qml">../qml/EchoFlowHint.qml</file>
+    <file alias="SmartPolishPrompt.qml">../ui-host/SmartPolishPrompt.qml</file>
   </qresource>
 </RCC>

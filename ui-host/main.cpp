@@ -31,6 +31,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QSaveFile>
+#include <QScreen>
+#include <QRect>
 #include <QScopeGuard>
 #include <QSocketNotifier>
 #include <QStandardPaths>
@@ -58,6 +60,7 @@
 #include "OnboardingState.h"
 #include "PointerEventSource.h"
 #include "SettingsDialog.h"
+#include "SmartPolishPromptController.h"
 #include "SetupCommandRunner.h"
 #include "UiActivationHost.h"
 #include "UiSocketServer.h"
@@ -357,6 +360,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    OnboardingState onboardingState;
     const QString controlPath = QString::fromStdString(defaultControlSocketPath());
     const QString wakeupPath = QString::fromStdString(defaultWakeupSocketPath());
     CapsuleController controller([controlPath, wakeupPath](std::string_view command) {
@@ -364,8 +368,17 @@ int main(int argc, char **argv) {
             || command == "STOP";
         return sendControlCommand(wakeup ? wakeupPath : controlPath, command);
     });
+    controller.setVoiceUiEnabled(onboardingState.isComplete());
+    QPointer<QScreen> voiceScreen;
+    QObject::connect(&controller, &CapsuleController::capsulePlacementChanged,
+                     &app, [&voiceScreen](QScreen *screen, QPoint) {
+        voiceScreen = screen;
+    });
     ThemeBridge theme;
+    SmartPolishPromptController smartPolishPrompt(
+        echoflow::EchoFlowSettings::instance()->dsettings(), onboardingState.path());
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("smartPolishPromptController"), &smartPolishPrompt);
     engine.rootContext()->setContextProperty(QStringLiteral("tooltipController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("theme"), &theme);
     const QString qmlValue = parser.value(qmlOption);
@@ -382,6 +395,21 @@ int main(int argc, char **argv) {
     engine.load(QUrl(QStringLiteral("qrc:/qml/EchoFlowHint.qml")));
     if (engine.rootObjects().size() < 2) {
         qCritical("failed to load EchoFlowHint.qml");
+        return 2;
+    }
+    engine.load(QUrl(QStringLiteral("qrc:/qml/SmartPolishPrompt.qml")));
+    if (engine.rootObjects().size() < 3) {
+        qCritical("failed to load SmartPolishPrompt.qml");
+        return 2;
+    }
+    auto *smartPolishWindow = qobject_cast<QWindow *>(engine.rootObjects().at(2));
+    if (!smartPolishWindow) {
+        qCritical("SmartPolishPrompt.qml did not create a window");
+        return 2;
+    }
+    PromptWindowPlacement *promptPlacement = configurePromptWindow(smartPolishWindow);
+    if (!promptPlacement) {
+        qCritical("failed to configure SmartPolishPrompt placement");
         return 2;
     }
     // The hint pill floats above the caret line and must never swallow the
@@ -498,7 +526,6 @@ int main(int argc, char **argv) {
     trayIcon.setToolTip(QStringLiteral("EchoFlow"));
     trayIcon.show();
 
-    OnboardingState onboardingState;
     QProcessSetupCommandRunner setupCommandRunner;
     const QString configDir = QFileInfo(configPath).absolutePath();
     ModelSetupAdapter modelSetupAdapter(
@@ -516,6 +543,8 @@ int main(int argc, char **argv) {
         echoflow::ModelDownloadCoordinator::instance());
     OnboardingSetupController onboardingController(
         &modelSetupAdapter, &setupCommandRunner, &onboardingState);
+    QObject::connect(&onboardingController, &OnboardingSetupController::setupComplete,
+                     &app, [&controller] { controller.setVoiceUiEnabled(true); });
 
     bool shuttingDown = false;
     bool settingsChanged = false;
@@ -588,6 +617,29 @@ int main(int argc, char **argv) {
     QObject::connect(guideAction, &QAction::triggered, &app,
                      [&] { showOnboarding(true); });
     QObject::connect(settingsAction, &QAction::triggered, openSettings);
+    QObject::connect(&smartPolishPrompt, &SmartPolishPromptController::settingsRequested,
+                     &app, openSettings);
+    QObject::connect(&smartPolishPrompt, &SmartPolishPromptController::settingsChanged,
+                     &app, [controlPath] { sendControlCommand(controlPath, "RELOAD_SETTINGS"); });
+    auto maybeShowSmartPolishPrompt = [&] {
+        if (onboardingState.isComplete() && controller.idle()
+            && smartPolishPrompt.shouldShow() && !smartPolishWindow->isVisible()) {
+            QTimer::singleShot(1200, &app,
+                               [smartPolishWindow, promptPlacement, &smartPolishPrompt,
+                                &controller, &voiceScreen] {
+                if (!controller.idle() || !smartPolishPrompt.shouldShow()) return;
+
+                QScreen *screen = voiceScreen ? voiceScreen.data()
+                                              : QGuiApplication::primaryScreen();
+                if (screen) promptPlacement->setScreen(screen);
+                smartPolishWindow->setVisible(true);
+                smartPolishWindow->raise();
+                smartPolishWindow->requestActivate();
+            });
+        }
+    };
+    QObject::connect(&controller, &CapsuleController::recognitionProcessingFinished,
+                     &app, maybeShowSmartPolishPrompt);
     QObject::connect(quitAction, &QAction::triggered, &app, &QApplication::quit);
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] {
         shuttingDown = true;
@@ -602,7 +654,6 @@ int main(int argc, char **argv) {
         pendingActivation = false;
         QTimer::singleShot(0, &app, activationHandler);
     }
-
     return app.exec();
 }
 

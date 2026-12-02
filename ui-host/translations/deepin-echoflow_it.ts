@@ -688,4 +688,27 @@
         <translation>Scarica un modello di revisione per attivare la funzione.</translation>
     </message>
 </context>
+<context>
+    <name>SmartPolishPrompt</name>
+    <message>
+        <source>Close</source>
+        <translation>Chiudi</translation>
+    </message>
+    <message>
+        <source>Enable Smart Polish</source>
+        <translation>Attiva la revisione intelligente</translation>
+    </message>
+    <message>
+        <source>Intelligently handles spoken fillers like ‘uh’ and ‘um’.</source>
+        <translation>Una volta attivata, rimuove intercalari come «ehm» e migliora il testo.</translation>
+    </message>
+    <message>
+        <source>Don&apos;t remind me</source>
+        <translation>Non ricordarmelo più</translation>
+    </message>
+    <message>
+        <source>Enable now</source>
+        <translation>Attiva ora</translation>
+    </message>
+</context>
 </TS>

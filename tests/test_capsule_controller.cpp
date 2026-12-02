@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <DIconTheme>
+#include <DSettings>
+#include <DSettingsOption>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QQmlComponent>
@@ -12,9 +14,11 @@
 #include <QQmlApplicationEngine>
 #include <QImage>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include "CapsuleController.h"
+#include "SmartPolishPromptController.h"
 
 #include <cmath>
 #include <string>
@@ -78,6 +82,7 @@ class CapsuleControllerTest final : public QObject {
 private slots:
     void persistentIdleIsVisibleAndRequestsStatus();
     void transientIdleIsHidden();
+    void voiceUiIsGatedUntilOnboardingCompletes();
     void closingPersistentCapsuleHidesAndCancels();
     void reopeningBeforeIdleShowsCancelling();
     void persistentIdleMessageRemainsVisible();
@@ -88,6 +93,9 @@ private slots:
     void waveformReplacesOneSnapshotAndClearsAtSilence();
     void renderedWaveformFollowsRealLevels();
     void qmlCapsuleLoadsAndUsesDciStateIcons();
+    void smartPolishPromptQmlLoads();
+    void smartPolishPromptShowsWithoutInstalledModel();
+    void smartPolishPromptTriggersOnlyAfterRecognitionProcessing();
     void renderedSpectrumAnimatesAndReturnsToSilence();
     void recordingTimerSurvivesStatusAndStopsWithRecording();
     void silentLevelOverridesOldFullHeightBars();
@@ -156,6 +164,25 @@ void CapsuleControllerTest::transientIdleIsHidden() {
     QVERIFY(!state.visible);
     QCOMPARE(state.phase, QStringLiteral("idle"));
     QVERIFY(state.message.isEmpty());
+}
+
+void CapsuleControllerTest::voiceUiIsGatedUntilOnboardingCompletes() {
+    CapsuleController controller(ignoreCommands());
+    controller.setVoiceUiEnabled(false);
+    QSignalSpy capsuleSpy(&controller, &CapsuleController::capsuleChanged);
+
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("RECORDING")));
+    QVERIFY(!capsuleSpy.isEmpty());
+    QVERIFY(!capsuleSpy.constLast().at(0).toBool());
+
+    // Finishing onboarding reveals the already-running voice capsule without
+    // restarting the UI host (and therefore without affecting the dock).
+    controller.setVoiceUiEnabled(true);
+    QVERIFY(capsuleSpy.constLast().at(0).toBool());
+    QCOMPARE(capsuleSpy.constLast().at(1).toString(), QStringLiteral("recording"));
+
+    controller.setVoiceUiEnabled(false);
+    QVERIFY(!capsuleSpy.constLast().at(0).toBool());
 }
 
 void CapsuleControllerTest::closingPersistentCapsuleHidesAndCancels() {
@@ -471,6 +498,122 @@ void CapsuleControllerTest::qmlCapsuleLoadsAndUsesDciStateIcons()
     QVERIFY(controller.applyServiceMessage(QStringLiteral("IDLE")));
     QTRY_VERIFY(!window->isVisible());
     QTRY_VERIFY(!polishGlow->isVisible());
+}
+
+void CapsuleControllerTest::smartPolishPromptQmlLoads()
+{
+    auto dciSearchPaths = Dtk::Gui::DIconTheme::dciThemeSearchPaths();
+    dciSearchPaths.prepend(QStringLiteral(":/dsg"));
+    Dtk::Gui::DIconTheme::setDciThemeSearchPaths(dciSearchPaths);
+    QObject promptController;
+    promptController.setProperty("modelInstalled", false);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("smartPolishPromptController"),
+                                             &promptController);
+    engine.load(QUrl::fromLocalFile(QFINDTESTDATA("../ui-host/SmartPolishPrompt.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().front());
+    QVERIFY(window);
+    QCOMPARE(window->objectName(), QStringLiteral("smartPolishPrompt"));
+    QCOMPARE(window->width(), 360);
+    QCOMPARE(window->height(), 128);
+    QVERIFY(window->flags().testFlag(Qt::FramelessWindowHint));
+    QVERIFY(!window->isVisible());
+    auto *title = window->findChild<QQuickItem *>(QStringLiteral("smartPolishPromptTitle"));
+    QVERIFY(title);
+    auto *description = window->findChild<QQuickItem *>(QStringLiteral("smartPolishPromptDescription"));
+    QVERIFY(description);
+    window->show();
+    QCoreApplication::processEvents();
+    const qreal titleBottom = title->mapToItem(window->contentItem(), QPointF(0, 0)).y() + title->height();
+    const qreal descriptionTop = description->mapToItem(window->contentItem(), QPointF(0, 0)).y();
+    QVERIFY2(descriptionTop - titleBottom <= 4,
+             "prompt title and description should remain compactly stacked");
+    auto *actions = window->findChild<QQuickItem *>(QStringLiteral("smartPolishPromptActions"));
+    QVERIFY(actions);
+    const qreal descriptionBottom = description->mapToItem(window->contentItem(), QPointF(0, 0)).y()
+        + description->height();
+    const qreal actionsTop = actions->mapToItem(window->contentItem(), QPointF(0, 0)).y();
+    const qreal descriptionToActionsGap = actionsTop - descriptionBottom;
+    QVERIFY2(descriptionToActionsGap >= 0,
+             "prompt description must not overlap the action buttons");
+    QVERIFY2(descriptionToActionsGap <= 16,
+             "prompt description should stay close to the action buttons");
+    window->hide();
+    auto *promptIcon = window->findChild<QQuickItem *>(QStringLiteral("smartPolishPromptIcon"));
+    QVERIFY(promptIcon);
+    QCOMPARE(promptIcon->property("source").toUrl(),
+             QUrl(QStringLiteral("qrc:/icons/deepin-echoflow.svg")));
+    auto *enableButton = window->findChild<QQuickItem *>(QStringLiteral("smartPolishEnableButton"));
+    QVERIFY(enableButton);
+    QCOMPARE(enableButton->property("text").toString(), QStringLiteral("Enable now"));
+    QVERIFY(description->property("text").toString().contains(QStringLiteral("spoken fillers")));
+    QVERIFY(window->findChild<QQuickItem *>(QStringLiteral("smartPolishDontRemindButton")));
+}
+
+void CapsuleControllerTest::smartPolishPromptShowsWithoutInstalledModel()
+{
+    const QByteArray schema = R"JSON({"groups":[{"key":"basic","groups":[{"key":"polish","options":[{"key":"enabled","type":"checkbox","default":false},{"key":"model_name","type":"combobox","default":""}]}]}]})JSON";
+    auto settings = Dtk::Core::DSettings::fromJson(schema);
+    QVERIFY(settings);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SmartPolishPromptController controller(settings, directory.filePath(QStringLiteral("ui-state.ini")));
+
+    QVERIFY(!controller.modelInstalled());
+    QVERIFY(controller.shouldShow());
+    QSignalSpy settingsRequested(&controller, &SmartPolishPromptController::settingsRequested);
+    controller.enablePolishing();
+    QCOMPARE(settingsRequested.size(), 1);
+    QVERIFY(!settings->value(QStringLiteral("basic.polish.enabled")).toBool());
+
+    const auto model = settings->option(QStringLiteral("basic.polish.model_name"));
+    QVERIFY(model);
+    model->setData(QStringLiteral("items"), QVariantMap{
+        {QStringLiteral("keys"), QStringList{QStringLiteral("qwen3-0.6b")}},
+        {QStringLiteral("values"), QStringList{QStringLiteral("Qwen3-0.6B")}},
+    });
+    QVERIFY(controller.modelInstalled());
+    QVERIFY(controller.shouldShow());
+    controller.enablePolishing();
+    QVERIFY(settings->value(QStringLiteral("basic.polish.enabled")).toBool());
+    QVERIFY(!controller.shouldShow());
+}
+
+void CapsuleControllerTest::smartPolishPromptTriggersOnlyAfterRecognitionProcessing()
+{
+    CapsuleController controller(ignoreCommands());
+    QSignalSpy finished(&controller, &CapsuleController::recognitionProcessingFinished);
+
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("IDLE")));
+    QCOMPARE(finished.size(), 0);
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("RECORDING")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("IDLE")));
+    QCOMPARE(finished.size(), 0);
+
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("RECORDING")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("TRANSCRIBING")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("POLISHING")));
+    QCOMPARE(finished.size(), 0);
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("IDLE")));
+    QCOMPARE(finished.size(), 1);
+
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("RECORDING")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("TRANSCRIBING")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("NO_SPEECH")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("IDLE")));
+    QCOMPARE(finished.size(), 1);
+
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("RECORDING")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("TRANSCRIBING")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("CANCELLING")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("IDLE")));
+    QCOMPARE(finished.size(), 1);
+
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("RECORDING")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("TRANSCRIBING")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("HIDE_TOOLTIP")));
+    QCOMPARE(finished.size(), 1);
 }
 
 void CapsuleControllerTest::renderedSpectrumAnimatesAndReturnsToSilence()
