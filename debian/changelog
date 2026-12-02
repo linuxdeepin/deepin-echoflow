@@ -1,3 +1,30 @@
+deepin-echoflow (0.2.16) unstable; urgency=medium
+
+  * Add configurable shortcuts for hold-to-talk (right Ctrl, right Alt,
+    or both keys) and a hands-free mode that records without holding a
+    key.
+  * Redesign the recording capsule to the DSG design with a live
+    waveform and tenth-second timer, and surface status notices such as
+    a busy microphone, no speech detected, or polishing progress.
+  * Add recognition hotwords to improve the accuracy of names and
+    product terms, and split long dictations at quieter points so
+    fewer words are cut off.
+  * Start EchoFlow automatically in the desktop session after install
+    or upgrade so Fcitx5 no longer needs to be reloaded by hand, and
+    register a launcher entry so it can be opened from the system
+    launcher.
+  * Show a Smart Polish prompt after the first recognition and keep
+    the voice capsule hidden until onboarding is complete.
+  * Trigger hold-to-talk whenever a text field has focus, and open the
+    setup wizard automatically when recording is attempted without
+    model weights.
+  * Release models before removal so they can be uninstalled while in
+    use, and apply settings changes without restarting the service.
+  * Fix the build on riscv64 toolchains that advertise RISC-V vector
+    extensions without providing them.
+
+ -- Wang Yu <wangyu@uniontech.com>  Wed, 02 Dec 2026 16:38:32 +0800
+
 deepin-echoflow (0.2.15) unstable; urgency=medium
 
   * Open the setup wizard on first launch and keep it available from
