@@ -3,6 +3,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -eu
 
+remove_user_autostart() {
+    uid=$1
+    gid=$2
+    home=$(getent passwd "$uid" | cut -d: -f6)
+    case "$home" in
+        /*)
+            autostart="$home/.config/autostart/deepin-echoflow-autostart.desktop"
+            if [ -e "$autostart" ] &&
+                ! timeout 10s setpriv --reuid="$uid" --regid="$gid" --init-groups --reset-env \
+                    /usr/bin/rm -f -- "$autostart"; then
+                printf 'Could not remove the EchoFlow autostart entry for user %s.\n' "$uid" >&2
+            fi
+            ;;
+    esac
+}
+
+
 if [ "${1:-}" = remove ] && [ -z "${DPKG_ROOT:-}" ] &&
     command -v deb-systemd-invoke >/dev/null 2>&1 && ! systemd-detect-virt --chroot --quiet; then
     # Cancel any pending activation before stopping the units it could start.
@@ -19,6 +36,23 @@ if [ "${1:-}" = remove ] && [ -z "${DPKG_ROOT:-}" ] &&
         fi
     done
     deb-systemd-invoke --user stop deepin-echoflow.socket deepin-echoflow.service >/dev/null || true
+fi
+
+
+
+# Remove old per-user copies for every account, including users without an
+# active user@.service. Those files otherwise override the system XDG entry at
+# the next login. Do this for both upgrade and removal while the package files
+# are still available.
+if { [ "${1:-}" = remove ] || [ "${1:-}" = upgrade ]; } &&
+    [ -z "${DPKG_ROOT:-}" ] && ! systemd-detect-virt --chroot --quiet; then
+    getent passwd |
+    while IFS=: read -r name password uid gid gecos home shell; do
+        case "$uid" in ''|0|*[!0-9]*) continue ;; esac
+        case "$gid" in ''|*[!0-9]*) continue ;; esac
+        case "$home" in /*) ;; *) continue ;; esac
+        remove_user_autostart "$uid" "$gid"
+    done
 fi
 
 #DEBHELPER#

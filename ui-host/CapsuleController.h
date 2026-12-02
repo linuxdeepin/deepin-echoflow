@@ -60,6 +60,7 @@ public:
 
 public slots:
     void setPersistent(bool persistent);
+    void setVoiceUiEnabled(bool enabled);
     void setFocusHintEnabled(bool enabled);
     void setLongPressHint(bool longPressAvailable);
     bool applyServiceMessage(QString message);
@@ -72,6 +73,7 @@ signals:
     void audioLevelChanged();
     void audioLevelsChanged();
     void recordingDurationChanged();
+    void recognitionProcessingFinished();
     // Delivered before capsuleChanged so Wayland can place the surface on map.
     void capsulePlacementChanged(QScreen *screen, QPoint anchor);
     // (moveX, moveY) is the bottom-center anchor on the focused caret's screen,
@@ -123,6 +125,8 @@ private:
     QElapsedTimer recordingClock_;
     QTimer recordingClockTimer_;
     bool persistent_ = false;
+    bool voiceUiEnabled_ = true;
+    bool recognitionProcessingActive_ = false;
 
     bool focused_ = false;
     // caret_ is the effective anchor; reportedCaret_ is what Fcitx reported.

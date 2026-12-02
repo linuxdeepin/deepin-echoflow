@@ -688,4 +688,27 @@
         <translation>Téléchargez un modèle de reformulation pour activer cette fonction.</translation>
     </message>
 </context>
+<context>
+    <name>SmartPolishPrompt</name>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Enable Smart Polish</source>
+        <translation>Activer la retouche intelligente</translation>
+    </message>
+    <message>
+        <source>Intelligently handles spoken fillers like ‘uh’ and ‘um’.</source>
+        <translation>Une fois activée, elle supprime les hésitations comme « euh » et améliore le texte.</translation>
+    </message>
+    <message>
+        <source>Don&apos;t remind me</source>
+        <translation>Ne plus me le rappeler</translation>
+    </message>
+    <message>
+        <source>Enable now</source>
+        <translation>Activer maintenant</translation>
+    </message>
+</context>
 </TS>

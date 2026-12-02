@@ -46,6 +46,7 @@ add_executable(deepin-echoflow-ui
     OnboardingSetupController.cpp
     OnboardingIllustration.cpp
     OnboardingDialog.cpp
+    SmartPolishPromptController.cpp
     SettingsTranslation.cpp
     icons.qrc
     onboarding.qrc
@@ -108,11 +109,6 @@ if(TARGET Qt6::WaylandClientPrivate AND TARGET Qt6::GuiPrivate
     endif()
 endif()
 
-if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    target_compile_definitions(deepin-echoflow-ui PRIVATE
-        ECHOFLOW_SYSTEM_AUTOSTART_PATH="${CMAKE_INSTALL_FULL_SYSCONFDIR}/xdg/autostart/deepin-echoflow-autostart.desktop")
-endif()
-
 # lupdate runs on this target's sources (the .qrc pulls in the QML files);
 # rebuild the update_translations target to refresh the .ts files. Install
 # generated .qm files where DApplication::loadTranslator() looks for them.
@@ -120,6 +116,7 @@ qt_add_translations(deepin-echoflow-ui
     SOURCES
         ../qml/EchoFlowTooltip.qml
         ../qml/EchoFlowHint.qml
+        SmartPolishPrompt.qml
     TS_FILES
         translations/deepin-echoflow_zh_CN.ts
         translations/deepin-echoflow_es.ts

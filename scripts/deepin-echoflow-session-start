@@ -6,6 +6,7 @@ set -eu
 socket_only=0
 restart_service=0
 after_install=0
+session_lock_acquired=0
 session=
 if [ "${1:-}" = "--socket-only" ]; then
     socket_only=1
@@ -21,6 +22,29 @@ fi
 if [ "$#" -ne 0 ]; then
     echo "Usage: deepin-echoflow-session-start [--socket-only|--restart-service-if-active|--after-install SESSION]" >&2
     exit 2
+fi
+
+acquire_session_start_lock() {
+    local runtime_dir lock_dir
+    runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}
+    if [[ ! -d "$runtime_dir" || ! -O "$runtime_dir" ]]; then
+        lock_dir="${TMPDIR:-/tmp}/deepin-echoflow-session-start-$UID"
+        (umask 077; mkdir -p -- "$lock_dir") || return 1
+        [[ -d "$lock_dir" && -O "$lock_dir" ]] || return 1
+        runtime_dir=$lock_dir
+    fi
+    exec 9>"$runtime_dir/deepin-echoflow-session-start.lock" || return 1
+    if ! flock -n 9; then
+        return 1
+    fi
+    session_lock_acquired=1
+}
+
+# One-shot control modes do not own the UI supervisor lock. Upgrades acquire
+# it only after retiring the previous supervisor; regular session launches
+# claim it before touching the activation socket or spawning the UI.
+if [ "$socket_only" -eq 0 ] && [ "$restart_service" -eq 0 ] && [ "$after_install" -eq 0 ]; then
+    acquire_session_start_lock || exit 0
 fi
 
 desktop_vars="DISPLAY WAYLAND_DISPLAY XAUTHORITY PULSE_SERVER PIPEWIRE_REMOTE XDG_SESSION_ID XDG_SESSION_TYPE XDG_CURRENT_DESKTOP DESKTOP_SESSION LANG LC_ALL LC_MESSAGES QT_QPA_PLATFORM XDG_DATA_DIRS XDG_CONFIG_DIRS XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME GDK_BACKEND GTK_IM_MODULE QT_IM_MODULE XMODIFIERS"
@@ -137,6 +161,7 @@ if [ "$after_install" -eq 1 ]; then
     # Retire a previous package's supervisor before its UI can respawn, then
     # remove that user's stale Qt QML cache before starting the replacement.
     "$(dirname "$0")/deepin-echoflow-session-stop"
+    acquire_session_start_lock || exit 0
     "$(dirname "$0")/deepin-echoflow-clear-qml-cache"
     if ! systemctl --user try-restart deepin-echoflow.service; then
         echo "Could not restart the running EchoFlow recording service." >&2
@@ -171,6 +196,37 @@ if [ -z "$session" ]; then
 fi
 
 ui="$(dirname "$0")/deepin-echoflow-ui"
+refresh_qml_cache_for_ui() {
+    local cache_tool config_home marker signature marker_dir temporary_marker
+    cache_tool="$(dirname "$0")/deepin-echoflow-clear-qml-cache"
+    [[ -x "$cache_tool" && -x "$ui" ]] || return 0
+
+    # Invalidate the persisted QML bytecode once when the installed UI binary
+    # changes. This catches upgrades even when no graphical session was active
+    # for the package post-install hook, while retaining the cache thereafter.
+    signature=$(stat -c '%y:%s' -- "$ui" 2>/dev/null) || return 0
+    if [[ -n "${XDG_CONFIG_HOME:-}" ]]; then
+        config_home=$XDG_CONFIG_HOME
+    elif [[ -n "${HOME:-}" ]]; then
+        config_home="$HOME/.config"
+    else
+        return 0
+    fi
+    [[ "$config_home" == /* ]] || return 0
+    marker_dir="$config_home/deepin/deepin-echoflow"
+    marker="$marker_dir/ui-qml-cache-signature"
+    if [[ -r "$marker" ]] && [[ "$(cat -- "$marker" 2>/dev/null)" == "$signature" ]]; then
+        return 0
+    fi
+
+    "$cache_tool" || return 0
+    mkdir -p -- "$marker_dir" || return 0
+    temporary_marker="$marker.$$"
+    if printf '%s\n' "$signature" > "$temporary_marker"; then
+        mv -f -- "$temporary_marker" "$marker" || rm -f -- "$temporary_marker"
+    fi
+}
+refresh_qml_cache_for_ui
 ui_pid=
 session_watch_pid=
 session_is_ending() {
@@ -210,13 +266,16 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 0' TERM INT HUP
+if [ "$session_lock_acquired" -eq 0 ]; then
+    acquire_session_start_lock || exit 0
+fi
 if [ -n "$session" ]; then
-    watch_session "$$" &
+    watch_session "$$" 9>&- &
     session_watch_pid=$!
 fi
 while :; do
     [[ -x "$ui" ]] || exit 0
-    "$ui" &
+    "$ui" 9>&- &
     ui_pid=$!
     if wait "$ui_pid"; then
         ui_pid=

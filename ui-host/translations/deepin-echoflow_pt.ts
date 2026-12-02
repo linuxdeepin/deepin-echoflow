@@ -688,4 +688,27 @@
         <translation>Descarregue um modelo de revisão para ativar a função.</translation>
     </message>
 </context>
+<context>
+    <name>SmartPolishPrompt</name>
+    <message>
+        <source>Close</source>
+        <translation>Fechar</translation>
+    </message>
+    <message>
+        <source>Enable Smart Polish</source>
+        <translation>Ativar o aprimoramento inteligente</translation>
+    </message>
+    <message>
+        <source>Intelligently handles spoken fillers like ‘uh’ and ‘um’.</source>
+        <translation>Quando ativado, remove vícios de linguagem como «ahn» e «hum».</translation>
+    </message>
+    <message>
+        <source>Don&apos;t remind me</source>
+        <translation>Não lembrar novamente</translation>
+    </message>
+    <message>
+        <source>Enable now</source>
+        <translation>Ativar agora</translation>
+    </message>
+</context>
 </TS>

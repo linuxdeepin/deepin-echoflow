@@ -8,11 +8,6 @@
 #include <algorithm>
 #include <QCoreApplication>
 #include <QDir>
-#include <QStandardPaths>
-
-#ifndef ECHOFLOW_SYSTEM_AUTOSTART_PATH
-#define ECHOFLOW_SYSTEM_AUTOSTART_PATH ""
-#endif
 
 OnboardingSetupController::OnboardingSetupController(ModelSetupSource *model,
                                                      SetupCommandRunner *runner,
@@ -220,18 +215,12 @@ void OnboardingSetupController::startItem(SetupItem item)
             model_->startDownload();
         }
         break;
-    case SetupItem::UiAutostart: {
-        QString source = QStringLiteral(ECHOFLOW_SYSTEM_AUTOSTART_PATH);
-        if (source.isEmpty()) {
-            source = QDir(QCoreApplication::applicationDirPath())
-                .filePath(QStringLiteral("../etc/xdg/autostart/deepin-echoflow-autostart.desktop"));
-        }
-        const QString destination = QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
-            .filePath(QStringLiteral("autostart/deepin-echoflow-autostart.desktop"));
-        runner_->run(QStringLiteral("ui-autostart"), QStringLiteral("install"),
-                     {QStringLiteral("-D"), source, destination});
+    case SetupItem::UiAutostart:
+        // The system-wide XDG entry is gated by completed onboarding. Do not
+        // create a duplicate desktop file under ~/.config/autostart.
+        setItemState(SetupItem::UiAutostart, SetupItemState::Succeeded);
+        checkForCompletion();
         break;
-    }
     case SetupItem::Service:
         startService(QStringLiteral("service"));
         break;

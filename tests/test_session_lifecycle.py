@@ -35,10 +35,13 @@ class SessionLifecycleTests(unittest.TestCase):
         self.children = []
         self.ui_pids = []
         self.addCleanup(self.stop_children)
+        self.runtime = self.root / "runtime"
+        self.runtime.mkdir(mode=0o700)
         fake_bin = self.root / "fake-bin"
         fake_bin.mkdir()
         self.write_executable(fake_bin / "systemctl", "#!/bin/sh\nexit 0\n")
-        self.env = dict(os.environ, PATH=f"{fake_bin}:/usr/bin:/bin", UI_PIDS=str(self.marker))
+        self.env = dict(os.environ, PATH=f"{fake_bin}:/usr/bin:/bin",
+                        UI_PIDS=str(self.marker), XDG_RUNTIME_DIR=str(self.runtime))
         self.write_executable(self.bindir / "deepin-echoflow-ui", f"""#!{sys.executable}
 import os
 import time

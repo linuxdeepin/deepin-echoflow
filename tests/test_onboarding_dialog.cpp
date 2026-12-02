@@ -80,7 +80,6 @@ public:
 
 static void finishSuccessfulCommands(FakeCommandRunner &runner)
 {
-    runner.finish(QStringLiteral("ui-autostart"), true);
     runner.finish(QStringLiteral("service"), true);
     runner.finish(QStringLiteral("fcitx"), true);
     runner.finish(QStringLiteral("service-check"), true);
@@ -665,27 +664,17 @@ void TestOnboardingDialog::setupErrorsRemainReachableAtMinimumSize()
         "镜像返回了超时错误，已保留当前下载进度。\n"
         "如果网络需要代理，请先确认代理配置可用。\n"
         "稍后可以从此页面重试下载。");
-    const QString serviceError = QStringLiteral(
-        "无法启用托盘自启动，systemd 用户会话拒绝了请求。\n"
-        "后台服务未能启动，请检查用户日志。\n"
-        "日志中可能包含进一步的会话错误信息。\n"
-        "修复会话后可以重新尝试。");
     const QString fcitxError = QStringLiteral(
         "Fcitx 重新加载失败，当前输入法连接仍不可用。\n"
         "请确认 Fcitx 进程正在运行。\n"
         "也请确认 EchoFlow 已添加到当前输入法列表。\n"
         "然后返回此页面重试。");
     model.finish(false, modelError);
-    runner.finish(QStringLiteral("ui-autostart"), false,
-                  serviceError.section(QLatin1Char('\n'), 0, 0));
-    runner.finish(QStringLiteral("service"), false,
-                  serviceError.section(QLatin1Char('\n'), 1));
     runner.finish(QStringLiteral("fcitx"), false, fcitxError);
     QApplication::processEvents();
 
     for (const QString &objectName : {
              QStringLiteral("modelErrorLabel"),
-             QStringLiteral("serviceErrorLabel"),
              QStringLiteral("fcitxErrorLabel")}) {
         auto *error = dialog.findChild<QLabel *>(objectName);
         QVERIFY2(error, qPrintable(objectName));
@@ -718,7 +707,7 @@ void TestOnboardingDialog::startRunsSetupAndDisablesPrimaryAction()
 
     QTest::mouseClick(next, Qt::LeftButton);
     QCOMPARE(model.starts, 1);
-    QCOMPARE(runner.calls.size(), 2);
+    QCOMPARE(runner.calls.size(), 1);
     QVERIFY(controller.isRunning());
     QVERIFY(!next->isEnabled());
     QCOMPARE(next->text(), QStringLiteral("Preparing…"));

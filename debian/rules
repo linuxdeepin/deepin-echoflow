@@ -15,3 +15,13 @@ ifeq ($(filter amd64,$(DEB_HOST_ARCH)),amd64)
 else
 	dh_auto_configure -- -DECHOFLOW_CPU_TARGET=native -DCMAKE_INSTALL_SYSCONFDIR=/etc
 endif
+
+override_dh_installdeb:
+	dh_installdeb
+	# The XDG autostart entry is package-owned, not administrator config.
+	# Keep it out of debhelper's automatic /etc conffiles list so dpkg removes
+	# it on package removal and restores it on reinstall.
+	if [ -f debian/deepin-echoflow/DEBIAN/conffiles ]; then \
+		sed -i '\|^/etc/xdg/autostart/deepin-echoflow-autostart\.desktop$$|d' \
+			debian/deepin-echoflow/DEBIAN/conffiles; \
+	fi

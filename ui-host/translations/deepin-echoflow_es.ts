@@ -688,4 +688,27 @@
         <translation>Descargue un modelo de refinado para activar la función.</translation>
     </message>
 </context>
+<context>
+    <name>SmartPolishPrompt</name>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Enable Smart Polish</source>
+        <translation>Activar el pulido inteligente</translation>
+    </message>
+    <message>
+        <source>Intelligently handles spoken fillers like ‘uh’ and ‘um’.</source>
+        <translation>Al activarlo, se eliminan expresiones de relleno como «eh» y «em».</translation>
+    </message>
+    <message>
+        <source>Don&apos;t remind me</source>
+        <translation>No volver a recordármelo</translation>
+    </message>
+    <message>
+        <source>Enable now</source>
+        <translation>Activar ahora</translation>
+    </message>
+</context>
 </TS>

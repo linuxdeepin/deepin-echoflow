@@ -67,10 +67,25 @@ cat > "$tmp/id" <<'SCRIPT'
 #!/bin/sh
 [ "$1" = -g ] && printf '2000\n'
 SCRIPT
+cat > "$tmp/getent" <<'SCRIPT'
+#!/bin/sh
+[ "$1" = passwd ] || exit 1
+if [ "$#" -eq 1 ]; then
+    printf 'testuser:x:1001:2000:Test User:%s:/bin/sh\n' "$TEST_USER_HOME"
+else
+    printf '%s:x:1001:2000:Test User:%s:/bin/sh\n' "$2" "$TEST_USER_HOME"
+fi
+SCRIPT
 cat > "$tmp/setpriv" <<'SCRIPT'
 #!/bin/sh
 printf 'setpriv %s\n' "$*" | sed -E 's/deepin-echoflow-install-[0-9]+\.scope/deepin-echoflow-install-PID.scope/' >> "$TEST_LOG"
-[ "$1" != "--reuid=${TEST_FAILED_UID:-}" ]
+[ "$1" != "--reuid=${TEST_FAILED_UID:-}" ] || exit 1
+case "$*" in
+    */usr/bin/rm\ -f\ --\ *)
+        for last do :; done
+        /usr/bin/rm -f -- "$last"
+        ;;
+esac
 SCRIPT
 cat > "$tmp/systemd-run" <<'SCRIPT'
 #!/bin/sh
@@ -83,7 +98,11 @@ SCRIPT
 cat > "$tmp/systemctl" <<'SCRIPT'
 #!/bin/sh
 if [ "$1" = list-units ]; then
-    printf 'user@1001.service loaded active running\nuser@0.service loaded active running\n'
+    if [ "${TEST_NO_USER_MANAGER:-0}" = 1 ]; then
+        printf 'user@0.service loaded active running\n'
+    else
+        printf 'user@1001.service loaded active running\nuser@0.service loaded active running\n'
+    fi
     exit 0
 fi
 printf 'systemctl %s\n' "$*" >> "$TEST_LOG"
@@ -114,6 +133,10 @@ SCRIPT
 cp "$ROOT/scripts/deepin-echoflow-session-start" "$tmp/"
 cp "$ROOT/scripts/deepin-echoflow-clear-qml-cache" "$tmp/"
 chmod +x "$tmp"/*
+export TEST_USER_HOME="$tmp/user-home"
+: > "$TEST_LOG"
+mkdir -p "$TEST_USER_HOME/.config/autostart"
+printf '[Desktop Entry]\n' > "$TEST_USER_HOME/.config/autostart/deepin-echoflow-autostart.desktop"
 
 expect_log() {
     diff -u <(printf '%s\n' "$@") "$TEST_LOG"
@@ -132,6 +155,8 @@ postinst="$ROOT/debian/postinst"
 prerm="$ROOT/debian/prerm"
 launcher="$tmp/deepin-echoflow-session-start"
 scope='setsid --fork systemd-cat --identifier=deepin-echoflow-install systemd-run --user --scope --collect --quiet --unit=deepin-echoflow-install-PID.scope --property=PartOf=graphical-session.target /usr/bin/deepin-echoflow-session-start --after-install'
+autostart_home="$tmp/autostart-user"
+mkdir -p "$autostart_home/.config/deepin/deepin-echoflow"
 expected_scope() {
     printf 'setpriv --reuid=%s --regid=2000 --init-groups --reset-env env XDG_RUNTIME_DIR=/run/user/%s DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%s/bus %s %s' "$1" "$1" "$1" "$scope" "$2"
 }
@@ -150,12 +175,24 @@ sh "$postinst" abort-upgrade
 TEST_CHROOT=1 sh "$prerm" remove
 DPKG_ROOT="$tmp/image" sh "$prerm" remove
 sh "$prerm" upgrade
-[[ ! -s "$TEST_LOG" ]]
+[[ ! -e "$TEST_USER_HOME/.config/autostart/deepin-echoflow-autostart.desktop" ]] \
+    || { echo 'upgrade left a legacy per-user autostart entry' >&2; exit 1; }
+expect_log 'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/rm -f -- '$TEST_USER_HOME'/.config/autostart/deepin-echoflow-autostart.desktop'
+# Cleanup must not depend on a running user manager (logged-out user).
+printf '[Desktop Entry]\n' > "$TEST_USER_HOME/.config/autostart/deepin-echoflow-autostart.desktop"
+TEST_NO_USER_MANAGER=1 sh "$prerm" upgrade
+[[ ! -e "$TEST_USER_HOME/.config/autostart/deepin-echoflow-autostart.desktop" ]] \
+    || { echo 'upgrade left a logged-out user autostart entry' >&2; exit 1; }
+expect_log 'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/rm -f -- '$TEST_USER_HOME'/.config/autostart/deepin-echoflow-autostart.desktop'
+printf '[Desktop Entry]\n' > "$TEST_USER_HOME/.config/autostart/deepin-echoflow-autostart.desktop"
 
 sh "$prerm" remove
+[[ ! -e "$TEST_USER_HOME/.config/autostart/deepin-echoflow-autostart.desktop" ]] \
+    || { echo 'per-user EchoFlow autostart entry was not removed' >&2; exit 1; }
 expect_log 'deb-systemd-invoke --user stop deepin-echoflow-install-*.scope' \
            'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/deepin-echoflow-session-stop' \
-           'deb-systemd-invoke --user stop deepin-echoflow.socket deepin-echoflow.service'
+           'deb-systemd-invoke --user stop deepin-echoflow.socket deepin-echoflow.service' \
+           'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/rm -f -- '$TEST_USER_HOME'/.config/autostart/deepin-echoflow-autostart.desktop'
 
 cache_home="$tmp/user-cache"
 qml_cache="$cache_home/deepin/deepin-echoflow-ui"
@@ -253,4 +290,36 @@ expect_log 'systemctl --user import-environment XDG_SESSION_ID' "$start" \
 sleep 1.2
 [[ ! -e "$tmp/watcher-leaked" ]]
 
-echo 'ok   - Debian install recovers the selected desktop environment and removes session processes on uninstall'
+# A second autostart/after-install supervisor must not spawn another UI host.
+cat > "$tmp/deepin-echoflow-ui" <<'SCRIPT'
+#!/bin/sh
+if [ -e "/proc/$$/fd/9" ]; then
+    printf 'UI inherited supervisor lock\n' >> "$TEST_LOG"
+fi
+printf 'UI supervisor started\n' >> "$TEST_LOG"
+trap 'printf "UI supervisor stopped\n" >> "$TEST_LOG"; exit 0' TERM
+while :; do sleep 0.05; done
+SCRIPT
+chmod +x "$tmp/deepin-echoflow-ui"
+lock_runtime="$tmp/runtime-lock"
+mkdir -p "$lock_runtime"
+: > "$TEST_LOG"
+env -i PATH="$PATH" TEST_LOG="$TEST_LOG" HOME="$autostart_home" \
+    XDG_RUNTIME_DIR="$lock_runtime" "$launcher" &
+supervisor_pid=$!
+for ((attempt = 0; attempt < 100; ++attempt)); do
+    grep -qFx 'UI supervisor started' "$TEST_LOG" && break
+    sleep 0.02
+done
+grep -qFx 'UI supervisor started' "$TEST_LOG" || { echo 'first autostart did not launch UI' >&2; exit 1; }
+! grep -qFx 'UI inherited supervisor lock' "$TEST_LOG" \
+    || { echo 'UI child inherited the supervisor flock descriptor' >&2; exit 1; }
+env -i PATH="$PATH" TEST_LOG="$TEST_LOG" HOME="$autostart_home" \
+    XDG_RUNTIME_DIR="$lock_runtime" "$launcher"
+[[ $(grep -cFx 'UI supervisor started' "$TEST_LOG") -eq 1 ]] \
+    || { echo 'duplicate session-start launched a second UI host' >&2; exit 1; }
+kill -TERM "$supervisor_pid" 2>/dev/null || true
+wait "$supervisor_pid" 2>/dev/null || true
+[[ $(grep -cFx 'UI supervisor started' "$TEST_LOG") -eq 1 ]]
+
+echo 'ok   - Debian autostart starts the UI independently of onboarding and prevents duplicate session UI'

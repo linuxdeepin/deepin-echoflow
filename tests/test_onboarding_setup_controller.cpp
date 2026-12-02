@@ -103,7 +103,6 @@ private slots:
 
 static void finishSuccessfulCommands(FakeCommandRunner &runner)
 {
-    runner.finish(QStringLiteral("ui-autostart"), true);
     runner.finish(QStringLiteral("service-after-model"), true);
     runner.finish(QStringLiteral("fcitx"), true);
     runner.finish(QStringLiteral("service-check"), true);
@@ -146,7 +145,6 @@ void TestOnboardingSetupController::partialFailureDoesNotComplete()
     finishInitialNotReady(runner);
     controller.start();
     model.finish(true);
-    runner.finish(QStringLiteral("ui-autostart"), true);
     runner.finish(QStringLiteral("service-after-model"), true);
     runner.finish(QStringLiteral("fcitx"), false,
                   QStringLiteral("fcitx5 exited with status 1"));
@@ -169,13 +167,12 @@ void TestOnboardingSetupController::retryRunsOnlyFailedItems()
     finishInitialNotReady(runner);
     controller.start();
     model.finish(true);
-    runner.finish(QStringLiteral("ui-autostart"), true);
     runner.finish(QStringLiteral("service-after-model"), true);
     runner.finish(QStringLiteral("fcitx"), false, QStringLiteral("failed"));
     runner.finish(QStringLiteral("service-check"), true);
-    QCOMPARE(runner.calls.size(), 4);
+    QCOMPARE(runner.calls.size(), 3);
     controller.retryFailed();
-    QCOMPARE(runner.calls.size(), 5);
+    QCOMPARE(runner.calls.size(), 4);
     QCOMPARE(runner.calls.last().id, QStringLiteral("fcitx"));
     QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Succeeded);
     QCOMPARE(model.starts, 1);
@@ -194,7 +191,7 @@ void TestOnboardingSetupController::duplicateStartIsIgnoredWhileRunning()
     controller.start();
 
     QCOMPARE(model.starts, 1);
-    QCOMPARE(runner.calls.size(), 2);
+    QCOMPARE(runner.calls.size(), 1);
     QVERIFY(controller.isRunning());
     QVERIFY(controller.hasStarted());
 }
@@ -287,9 +284,8 @@ QTemporaryDir dir;
     runner.calls.clear();
     controller.start();
     QCOMPARE(model.starts, 1);
-    QCOMPARE(runner.calls.size(), 2);
-    QCOMPARE(runner.calls.at(0).id, QStringLiteral("ui-autostart"));
-    QCOMPARE(runner.calls.at(1).id, QStringLiteral("fcitx"));
+    QCOMPARE(runner.calls.size(), 1);
+    QCOMPARE(runner.calls.at(0).id, QStringLiteral("fcitx"));
 }
 
 void TestOnboardingSetupController::reconstructionLeavesNotReadyItemsPending()
@@ -320,10 +316,9 @@ QTemporaryDir dir;
     runner.calls.clear();
     controller.start();
     QCOMPARE(model.starts, 0);
-    QCOMPARE(runner.calls.size(), 3);
-    QCOMPARE(runner.calls.at(0).id, QStringLiteral("ui-autostart"));
-    QCOMPARE(runner.calls.at(1).id, QStringLiteral("fcitx"));
-    QCOMPARE(runner.calls.at(2).id, QStringLiteral("service"));
+    QCOMPARE(runner.calls.size(), 2);
+    QCOMPARE(runner.calls.at(0).id, QStringLiteral("fcitx"));
+    QCOMPARE(runner.calls.at(1).id, QStringLiteral("service"));
 }
 
 void TestOnboardingSetupController::startPreservesRunningModelAndLaunchesOtherItems()
@@ -340,9 +335,8 @@ void TestOnboardingSetupController::startPreservesRunningModelAndLaunchesOtherIt
 
     QCOMPARE(model.starts, 0);
     QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
-    QCOMPARE(runner.calls.size(), 2);
-    QCOMPARE(runner.calls.at(0).id, QStringLiteral("ui-autostart"));
-    QCOMPARE(runner.calls.at(1).id, QStringLiteral("fcitx"));
+    QCOMPARE(runner.calls.size(), 1);
+    QCOMPARE(runner.calls.at(0).id, QStringLiteral("fcitx"));
 }
 
 void TestOnboardingSetupController::startDuringReconstructionIsQueued()
@@ -362,9 +356,8 @@ QTemporaryDir dir;
                   QStringLiteral("inactive"));
 
     QCOMPARE(model.starts, 1);
-    QCOMPARE(runner.calls.size(), 3);
-    QCOMPARE(runner.calls.at(1).id, QStringLiteral("ui-autostart"));
-    QCOMPARE(runner.calls.at(2).id, QStringLiteral("fcitx"));
+    QCOMPARE(runner.calls.size(), 2);
+    QCOMPARE(runner.calls.at(1).id, QStringLiteral("fcitx"));
 }
 
 void TestOnboardingSetupController::reconstructionTimeoutIsRecoverable()
@@ -386,11 +379,10 @@ void TestOnboardingSetupController::reconstructionTimeoutIsRecoverable()
 
     controller.start();
 
-    QCOMPARE(runner.calls.size(), 3);
-    QCOMPARE(runner.calls.at(0).id, QStringLiteral("ui-autostart"));
-    QCOMPARE(runner.calls.at(1).id, QStringLiteral("fcitx"));
-    QCOMPARE(runner.calls.at(2).id, QStringLiteral("service"));
-    QCOMPARE(runner.calls.at(2).arguments,
+    QCOMPARE(runner.calls.size(), 2);
+    QCOMPARE(runner.calls.at(0).id, QStringLiteral("fcitx"));
+    QCOMPARE(runner.calls.at(1).id, QStringLiteral("service"));
+    QCOMPARE(runner.calls.at(1).arguments,
              QStringList({QStringLiteral("--socket-only")}));
 }
 
@@ -447,24 +439,20 @@ void TestOnboardingSetupController::commandsAndProbesAreExact()
     OnboardingSetupController controller(&model, &runner, &state);
     finishInitialNotReady(runner);
     controller.start();
-    QCOMPARE(runner.calls.at(0).id, QStringLiteral("ui-autostart"));
-    QCOMPARE(runner.calls.at(0).program, QStringLiteral("install"));
-    QCOMPARE(runner.calls.at(0).arguments.size(), 3);
-    QCOMPARE(runner.calls.at(0).arguments.at(0), QStringLiteral("-D"));
-    QCOMPARE(runner.calls.at(1).id, QStringLiteral("fcitx"));
-    QCOMPARE(runner.calls.at(1).program, QStringLiteral("fcitx5"));
-    QCOMPARE(runner.calls.at(1).arguments, QStringList({QStringLiteral("-rd")}));
-    runner.finish(QStringLiteral("ui-autostart"), true);
+    QCOMPARE(controller.itemState(SetupItem::UiAutostart), SetupItemState::Succeeded);
+    QCOMPARE(runner.calls.at(0).id, QStringLiteral("fcitx"));
+    QCOMPARE(runner.calls.at(0).program, QStringLiteral("fcitx5"));
+    QCOMPARE(runner.calls.at(0).arguments, QStringList({QStringLiteral("-rd")}));
     model.finish(true);
-    QCOMPARE(runner.calls.size(), 3);
-    QCOMPARE(runner.calls.at(2).id, QStringLiteral("service-after-model"));
-    QVERIFY(runner.calls.at(2).program.endsWith(QStringLiteral("/deepin-echoflow-session-start")));
-    QCOMPARE(runner.calls.at(2).arguments, QStringList({QStringLiteral("--socket-only")}));
+    QCOMPARE(runner.calls.size(), 2);
+    QCOMPARE(runner.calls.at(1).id, QStringLiteral("service-after-model"));
+    QVERIFY(runner.calls.at(1).program.endsWith(QStringLiteral("/deepin-echoflow-session-start")));
+    QCOMPARE(runner.calls.at(1).arguments, QStringList({QStringLiteral("--socket-only")}));
     runner.finish(QStringLiteral("service-after-model"), true);
     QCOMPARE(controller.itemState(SetupItem::UiAutostart), SetupItemState::Succeeded);
     QCOMPARE(controller.itemState(SetupItem::Service), SetupItemState::Running);
-    QCOMPARE(runner.calls.at(3).id, QStringLiteral("service-check"));
-    QCOMPARE(runner.calls.at(3).arguments,
+    QCOMPARE(runner.calls.at(2).id, QStringLiteral("service-check"));
+    QCOMPARE(runner.calls.at(2).arguments,
              QStringList({QStringLiteral("--user"), QStringLiteral("is-active"),
                           QStringLiteral("deepin-echoflow.socket")}));
     runner.finish(QStringLiteral("service-check"), true);

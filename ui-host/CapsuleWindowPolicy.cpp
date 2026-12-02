@@ -302,3 +302,146 @@ void configureCapsuleWindow(QWindow *window, CapsuleController &controller) {
     Q_UNUSED(controller);
 #endif
 }
+
+class PromptWindowPlacement::Impl {
+public:
+    explicit Impl(PromptWindowPlacement *owner, QWindow *window)
+        : owner_(owner), window_(window) {
+        window_->installEventFilter(owner_);
+#ifdef ECHOFLOW_HAVE_TREELAND_DDE_SHELL
+        QObject::connect(&manager_, &QWaylandClientExtension::activeChanged,
+                         owner_, [this] { attachSurface(); });
+        connectPlatformSurface();
+#endif
+    }
+
+    void setScreen(QScreen *screen) {
+        if (!screen || !window_) return;
+#ifdef ECHOFLOW_HAVE_TREELAND_DDE_SHELL
+        if (targetScreen_ && targetScreen_ != screen && shellSurface_) {
+            // The DDE shell reads output and position on surface creation.
+            // Recreate the hidden prompt surface when the next recognition
+            // finishes on a different monitor.
+            window_->destroy();
+            shellSurface_.reset();
+            positionHintSent_ = false;
+        }
+#endif
+        targetScreen_ = screen;
+        window_->setScreen(screen);
+        const QRect area = screen->availableGeometry();
+        const QPoint topLeft(area.center().x() - window_->width() / 2,
+                             area.center().y() - window_->height() / 2);
+        window_->setPosition(topLeft);
+#ifdef ECHOFLOW_HAVE_TREELAND_DDE_SHELL
+        if (shellSurface_) updatePositionHint();
+#endif
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) {
+#ifdef ECHOFLOW_HAVE_TREELAND_DDE_SHELL
+        if (watched == window_ && event->type() == QEvent::PlatformSurface) {
+            const auto *surfaceEvent = static_cast<QPlatformSurfaceEvent *>(event);
+            if (surfaceEvent->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated) {
+                connectPlatformSurface();
+            } else if (surfaceEvent->surfaceEventType()
+                       == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed) {
+                shellSurface_.reset();
+                positionHintSent_ = false;
+            }
+        }
+#else
+        Q_UNUSED(watched);
+        Q_UNUSED(event);
+#endif
+        return false;
+    }
+
+private:
+#ifdef ECHOFLOW_HAVE_TREELAND_DDE_SHELL
+    void connectPlatformSurface() {
+        auto *waylandWindow =
+            window_->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
+        if (!waylandWindow) return;
+        if (connectedPlatformWindow_ == waylandWindow) {
+            if (waylandWindow->surface()) attachSurface();
+            return;
+        }
+        connectedPlatformWindow_ = waylandWindow;
+        QObject::connect(waylandWindow,
+                         &QNativeInterface::Private::QWaylandWindow::surfaceCreated,
+                         owner_, [this] { attachSurface(); });
+        QObject::connect(waylandWindow,
+                         &QNativeInterface::Private::QWaylandWindow::surfaceDestroyed,
+                         owner_, [this] {
+            shellSurface_.reset();
+            positionHintSent_ = false;
+        });
+        if (waylandWindow->surface()) attachSurface();
+    }
+
+    void attachSurface() {
+        if (!manager_.isActive() || shellSurface_) return;
+        auto *waylandWindow =
+            window_->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
+        if (!waylandWindow || !waylandWindow->surface()) return;
+        auto *surface = manager_.get_shell_surface(waylandWindow->surface());
+        if (!surface) return;
+
+        shellSurface_ = std::make_unique<TreelandDdeShellSurface>(surface);
+        positionHintSent_ = false;
+        const uint32_t role = shellSurface_->version() >= 2
+            ? QtWayland::treeland_dde_shell_surface_v2::role_always_on_top
+            : QtWayland::treeland_dde_shell_surface_v2::role_overlay;
+        shellSurface_->set_role(role);
+        shellSurface_->set_accept_keyboard_focus(1);
+        updatePositionHint();
+    }
+
+    void updatePositionHint() {
+        if (!shellSurface_ || !targetScreen_ || positionHintSent_) return;
+        auto *waylandScreen = targetScreen_->nativeInterface<QNativeInterface::QWaylandScreen>();
+        auto *output = waylandScreen ? waylandScreen->output() : nullptr;
+        const QScreen *coordinateScreen = output ? targetScreen_.data()
+                                                 : QGuiApplication::primaryScreen();
+        const QPoint origin = coordinateScreen ? coordinateScreen->geometry().topLeft() : QPoint();
+        const QRect area = targetScreen_->availableGeometry();
+        const QPoint topLeft(area.center().x() - window_->width() / 2,
+                             area.center().y() - window_->height() / 2);
+        const QPoint localTopLeft = topLeft - origin;
+        shellSurface_->set_position_hint(output, localTopLeft.x(), localTopLeft.y());
+        positionHintSent_ = true;
+    }
+#endif
+
+    PromptWindowPlacement *owner_;
+    QWindow *window_;
+    QPointer<QScreen> targetScreen_;
+#ifdef ECHOFLOW_HAVE_TREELAND_DDE_SHELL
+    QPointer<QObject> connectedPlatformWindow_;
+    TreelandDdeShellManager manager_;
+    std::unique_ptr<TreelandDdeShellSurface> shellSurface_;
+    bool positionHintSent_ = false;
+#endif
+};
+
+PromptWindowPlacement::PromptWindowPlacement(QWindow *window)
+    : QObject(window), impl_(std::make_unique<Impl>(this, window)) {}
+
+PromptWindowPlacement::~PromptWindowPlacement() = default;
+
+void PromptWindowPlacement::setScreen(QScreen *screen) {
+    impl_->setScreen(screen);
+}
+
+bool PromptWindowPlacement::eventFilter(QObject *watched, QEvent *event) {
+    return impl_->eventFilter(watched, event);
+}
+
+PromptWindowPlacement *configurePromptWindow(QWindow *window) {
+    if (!window) return nullptr;
+    // Use a regular top-level surface so Treeland's DDE shell position hint is
+    // accepted; keep focus enabled because this is an interactive modal dialog.
+    window->setFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+    return new PromptWindowPlacement(window);
+}
