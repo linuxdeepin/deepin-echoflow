@@ -16,6 +16,10 @@ else
 	dh_auto_configure -- -DECHOFLOW_CPU_TARGET=native -DCMAKE_INSTALL_SYSCONFDIR=/etc
 endif
 
+# Unit tests are run separately from the Debian package build.
+override_dh_auto_test:
+	@echo "Skipping unit tests during Debian package build"
+
 override_dh_installdeb:
 	dh_installdeb
 	# The XDG autostart entry is package-owned, not administrator config.
