@@ -266,6 +266,18 @@ static int ggml_backend_cpu_x86_score() {
     int score = 1;
     cpuid_x86 is;
 
+#ifdef GGML_X86_64_V3
+    // x86-64-v3 consists of the v2 baseline plus AVX2-era features. Check
+    // CPUID before allowing the loader to select code compiled for that ABI.
+    if (!is.CMPXCHG16B() || !is.LAHF() || !is.POPCNT() || !is.SSE3() ||
+        !is.SSSE3() || !is.SSE41() || !is.SSE42() || !is.AVX() ||
+        !is.AVX2() || !is.BMI1() || !is.BMI2() || !is.F16C() ||
+        !is.FMA() || !(is.LZCNT() || is.ABM()) || !is.MOVBE() ||
+        !is.XSAVE() || !is.OSXSAVE()) {
+        return 0;
+    }
+#endif
+
 #ifdef GGML_FMA
     if (!is.FMA()) { return 0; }
     score += 1;

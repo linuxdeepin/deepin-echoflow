@@ -285,7 +285,18 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
             ggml-cpu/arch/x86/repack.cpp
             )
 
-        if (MSVC)
+        if (GGML_X86_64_V3)
+            if (MSVC)
+                # MSVC has no -march=x86-64-v3 switch; AVX2 enables the v3
+                # vector instructions, while the feature detector below checks
+                # the complete v3 CPU feature set before selecting this module.
+                list(APPEND ARCH_FLAGS /arch:AVX2)
+            else()
+                list(APPEND ARCH_FLAGS -march=x86-64-v3)
+            endif()
+            list(APPEND ARCH_DEFINITIONS GGML_SSE42 GGML_AVX GGML_AVX2
+                GGML_BMI2 GGML_FMA GGML_F16C GGML_X86_64_V3)
+        elseif (MSVC)
             # instruction set detection for MSVC only
             if (GGML_NATIVE)
                 include(ggml-cpu/cmake/FindSIMD.cmake)

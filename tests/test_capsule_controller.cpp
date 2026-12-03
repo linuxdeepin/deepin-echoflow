@@ -537,7 +537,7 @@ void CapsuleControllerTest::smartPolishPromptQmlLoads()
     const qreal descriptionToActionsGap = actionsTop - descriptionBottom;
     QVERIFY2(descriptionToActionsGap >= 0,
              "prompt description must not overlap the action buttons");
-    QVERIFY2(descriptionToActionsGap <= 16,
+    QVERIFY2(descriptionToActionsGap <= 18,
              "prompt description should stay close to the action buttons");
     window->hide();
     auto *promptIcon = window->findChild<QQuickItem *>(QStringLiteral("smartPolishPromptIcon"));

@@ -338,7 +338,19 @@ if (NOT TARGET ggml)
             endif()
         endif()
 
-        add_subdirectory(ggml)
+        # Dynamic ggml backends (including CPU ISA variants) require ggml and
+        # ggml-base to be shared, while CrispASR itself remains static in
+        # deepin-echoflow. Scope BUILD_SHARED_LIBS to ggml so the parent
+        # CrispASR targets keep their configured linkage.
+        if(GGML_BACKEND_DL AND NOT BUILD_SHARED_LIBS)
+            set(_crispasr_saved_build_shared_libs "${BUILD_SHARED_LIBS}")
+            set(BUILD_SHARED_LIBS ON)
+            add_subdirectory(ggml)
+            set(BUILD_SHARED_LIBS "${_crispasr_saved_build_shared_libs}")
+            unset(_crispasr_saved_build_shared_libs)
+        else()
+            add_subdirectory(ggml)
+        endif()
         if(WIN32 AND MSVC AND GGML_CUDA AND TARGET ggml-cuda AND NOT GGML_CUDA_NO_VMM)
             # CUDA 12's CUDA::cuda_driver target normally gives ggml-cuda.dll a
             # process-start import of nvcuda.dll. That prevents even --version

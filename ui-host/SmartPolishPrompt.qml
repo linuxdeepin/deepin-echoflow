@@ -75,7 +75,7 @@ Window {
             anchors.top: parent.top
             anchors.leftMargin: 16
             anchors.rightMargin: 16
-            anchors.topMargin: 42
+            anchors.topMargin: 44
             spacing: 2
 
             Label {

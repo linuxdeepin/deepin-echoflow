@@ -32,6 +32,8 @@ jobs:
             qt6-base-dev \
             qt6-base-dev-tools \
             qt6-declarative-dev \
+            qml6-module-qtquick-window \
+            qml6-module-qtquick-templates \
             qt6-tools-dev \
             libdtk6widget-dev \
             libdtk6core-dev \
@@ -44,7 +46,7 @@ jobs:
             pipewire-bin
 
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr -DECHOFLOW_CPU_TARGET=x86-64-v3
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr -DECHOFLOW_CPU_TARGET=runtime
 
       - name: Build
         run: cmake --build build --parallel "$(nproc)"
