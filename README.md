@@ -51,6 +51,15 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build
 ```
 
+amd64 Debian 包使用 `ECHOFLOW_CPU_TARGET=runtime`：GGML 会构建通用 x86-64 和 x86-64-v3 两个 CPU 后端，运行时检测完整的 v3 特性集并择优加载。不满足 v3 要求的 CPU（例如不支持 AVX2 的 CPU）会回退到通用后端。复现 Debian 构建时使用：
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DCMAKE_INSTALL_PREFIX=/usr -DECHOFLOW_CPU_TARGET=runtime
+```
+
+本地开发构建默认 `native`，针对构建机器优化，不适合直接复制到 CPU 能力不同的机器上。
+
 ### 第二步：安装
 
 ```bash

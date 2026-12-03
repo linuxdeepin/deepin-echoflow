@@ -14,10 +14,27 @@ endif()
 
 option(ECHOFLOW_BUILD_TESTS "Build QTest unit tests + spec tests" ON)
 set(ECHOFLOW_CPU_TARGET "native" CACHE STRING
-    "CPU target for CrispASR: native or x86-64-v3")
-set_property(CACHE ECHOFLOW_CPU_TARGET PROPERTY STRINGS native x86-64-v3)
+    "CPU target for CrispASR: native, x86-64-v3, or runtime-dispatched variants")
+set_property(CACHE ECHOFLOW_CPU_TARGET PROPERTY STRINGS native x86-64-v3 runtime)
 
-if(ECHOFLOW_CPU_TARGET STREQUAL "x86-64-v3")
+if(ECHOFLOW_CPU_TARGET STREQUAL "runtime")
+    if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+        message(FATAL_ERROR
+            "ECHOFLOW_CPU_TARGET=runtime currently requires an amd64 build host")
+    endif()
+    # Build a baseline plus optimized ggml CPU backend modules. ggml loads the
+    # best module supported by the running CPU, so one amd64 package works on
+    # CPUs both below and above the x86-64-v3 feature level.
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)
+    set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
+    set(GGML_CPU_X86_BASELINE_V3 ON CACHE BOOL "" FORCE)
+    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+elseif(ECHOFLOW_CPU_TARGET STREQUAL "x86-64-v3")
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
+    set(GGML_CPU_ALL_VARIANTS OFF CACHE BOOL "" FORCE)
+    set(GGML_CPU_X86_BASELINE_V3 OFF CACHE BOOL "" FORCE)
     if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
         message(FATAL_ERROR
             "x86-64-v3 requires an amd64 build host; use ECHOFLOW_CPU_TARGET=native "
@@ -38,8 +55,7 @@ if(ECHOFLOW_CPU_TARGET STREQUAL "x86-64-v3")
     set(GGML_AMX_TILE OFF CACHE BOOL "" FORCE)
     set(GGML_AMX_INT8 OFF CACHE BOOL "" FORCE)
     set(GGML_AMX_BF16 OFF CACHE BOOL "" FORCE)
-elseif(NOT ECHOFLOW_CPU_TARGET STREQUAL "native"
-       AND NOT ECHOFLOW_CPU_TARGET STREQUAL "x86-64-v3")
+elseif(NOT ECHOFLOW_CPU_TARGET STREQUAL "native")
     message(FATAL_ERROR "Unsupported ECHOFLOW_CPU_TARGET=${ECHOFLOW_CPU_TARGET}")
 endif()
 
@@ -92,6 +108,23 @@ set(CRISPASR_OPUS OFF CACHE BOOL "" FORCE)
 set(CRISPASR_NO_C2PA_NATIVE ON CACHE BOOL "" FORCE)
 
 add_subdirectory(third_party/crispasr EXCLUDE_FROM_ALL)
+
+if(ECHOFLOW_CPU_TARGET STREQUAL "runtime")
+    # CrispASR is EXCLUDE_FROM_ALL, so its nested install rules are not part
+    # of the top-level install script. Install the shared ggml core and all
+    # CPU variant modules explicitly; the loader searches beside the service.
+    # ggml's public header property is relative to its own source directory;
+    # this top-level install rule only needs the runtime libraries.
+    set_property(TARGET ggml PROPERTY PUBLIC_HEADER "")
+    install(TARGETS ggml ggml-base
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+    foreach(_backend IN LISTS GGML_AVAILABLE_BACKENDS)
+        if(_backend MATCHES "^ggml-cpu-" AND TARGET "${_backend}")
+            install(TARGETS "${_backend}"
+                LIBRARY DESTINATION "${CMAKE_INSTALL_BINDIR}")
+        endif()
+    endforeach()
+endif()
 
 # deepin-echoflow only consumes the qwen3 session API. Keep its C API dispatcher and
 # the compatibility implementation that the dispatcher still references;

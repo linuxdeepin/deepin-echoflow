@@ -444,7 +444,7 @@ function(ggml_add_cpu_backend_variant tag_name)
     if (GGML_SYSTEM_ARCH STREQUAL "x86")
         foreach (feat NATIVE
                       SSE42
-                      AVX AVX2 BMI2 AVX_VNNI FMA F16C
+                      AVX AVX2 BMI2 AVX_VNNI FMA F16C X86_64_V3
                       AVX512 AVX512_VBMI AVX512_VNNI AVX512_BF16
                       AMX_TILE AMX_INT8 AMX_BF16)
             set(GGML_${feat} OFF)
@@ -491,8 +491,14 @@ if (GGML_CPU_ALL_VARIANTS)
         message(FATAL_ERROR "Cannot use both GGML_CPU_ARM_ARCH and GGML_CPU_ALL_VARIANTS")
     endif()
     if (GGML_SYSTEM_ARCH STREQUAL "x86")
-        ggml_add_cpu_backend_variant(x64)
-        ggml_add_cpu_backend_variant(sse42              SSE42)
+        if (GGML_CPU_X86_BASELINE_V3)
+            # Keep one generic fallback and one ABI-defined x86-64-v3 path.
+            ggml_add_cpu_backend_variant(x64)
+            ggml_add_cpu_backend_variant(x86-64-v3
+                SSE42 AVX F16C FMA AVX2 BMI2 X86_64_V3)
+        else()
+            ggml_add_cpu_backend_variant(x64)
+            ggml_add_cpu_backend_variant(sse42              SSE42)
         ggml_add_cpu_backend_variant(sandybridge        SSE42 AVX)
         if (NOT MSVC)
             # __FMA__ and __F16C__ are not defined in MSVC, however they are implied with AVX2/AVX512
@@ -515,6 +521,7 @@ if (GGML_CPU_ALL_VARIANTS)
         if (NOT MSVC)
             # MSVC doesn't support AMX
             ggml_add_cpu_backend_variant(sapphirerapids SSE42 AVX F16C FMA AVX2 BMI2 AVX512 AVX512_VBMI AVX512_VNNI AVX512_BF16 AMX_TILE AMX_INT8)
+        endif()
         endif()
     elseif(GGML_SYSTEM_ARCH STREQUAL "ARM")
         if (CMAKE_SYSTEM_NAME MATCHES "Linux")
