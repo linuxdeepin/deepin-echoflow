@@ -34,6 +34,8 @@ QString CapsuleController::phaseName(Phase phase) {
         return QStringLiteral("no_speech");
     case CapsuleController::Phase::RecordingTimeout:
         return QStringLiteral("recording_timeout");
+    case CapsuleController::Phase::PolishTimeout:
+        return QStringLiteral("polish_timeout");
     }
     return {};
 }
@@ -44,8 +46,20 @@ CapsuleController::CapsuleController(SendCommand sendCommand, QObject *parent)
     noticeTimer_.setSingleShot(true);
     noticeTimer_.setInterval(kNoticeTimeoutMs);
     connect(&noticeTimer_, &QTimer::timeout, this, [this] {
-        phase_ = Phase::Idle;
-        message_.clear();
+        if (queuedTimeoutNotice_ == QStringLiteral("POLISH_TIMEOUT")) {
+            queuedTimeoutNotice_.clear();
+            phase_ = Phase::PolishTimeout;
+            message_ = tr("Polishing timed out");
+            noticeTimer_.start();
+        } else if (queuedTimeoutNotice_ == QStringLiteral("RECORDING_TIMEOUT")) {
+            queuedTimeoutNotice_.clear();
+            phase_ = Phase::RecordingTimeout;
+            message_ = tr("Recording timed out");
+            noticeTimer_.start();
+        } else {
+            phase_ = Phase::Idle;
+            message_.clear();
+        }
         updateHint();
         publish();
     });
@@ -176,9 +190,23 @@ bool CapsuleController::applyServiceMessage(QString message) {
         return true;
     }
 
+    const auto isTimeoutNotice = [](const QString &verb) {
+        return verb == QStringLiteral("POLISH_TIMEOUT")
+            || verb == QStringLiteral("RECORDING_TIMEOUT");
+    };
+    const bool currentTimeoutNotice = phase_ == Phase::PolishTimeout
+        || phase_ == Phase::RecordingTimeout;
+    if (currentTimeoutNotice && noticeTimer_.isActive() && isTimeoutNotice(message)
+        && message != (phase_ == Phase::PolishTimeout ? QStringLiteral("POLISH_TIMEOUT")
+                                                      : QStringLiteral("RECORDING_TIMEOUT"))) {
+        queuedTimeoutNotice_ = message;
+        return true;
+    }
+
     const auto previousPhase = phase_;
     bool processingFinished = false;
     if (message == QStringLiteral("RECORDING")) {
+        queuedTimeoutNotice_.clear();
         recognitionProcessingActive_ = false;
         noticeTimer_.stop();
         phase_ = Phase::Recording;
@@ -205,7 +233,11 @@ bool CapsuleController::applyServiceMessage(QString message) {
         recognitionProcessingActive_ = false;
         phase_ = Phase::RecordingTimeout;
         message_ = tr("Recording timed out");
+    } else if (message == QStringLiteral("POLISH_TIMEOUT")) {
+        phase_ = Phase::PolishTimeout;
+        message_ = tr("Polishing timed out");
     } else if (message == QStringLiteral("CANCELLING")) {
+        queuedTimeoutNotice_.clear();
         recognitionProcessingActive_ = false;
         phase_ = Phase::Cancelling;
         message_ = tr("Cancelling");
@@ -213,7 +245,8 @@ bool CapsuleController::applyServiceMessage(QString message) {
         processingFinished = message == QStringLiteral("IDLE") && recognitionProcessingActive_;
         recognitionProcessingActive_ = false;
         if (phase_ != Phase::NoSpeech && phase_ != Phase::MicrophoneBusy
-            && phase_ != Phase::InputFieldRequired && phase_ != Phase::RecordingTimeout) {
+            && phase_ != Phase::InputFieldRequired && phase_ != Phase::RecordingTimeout
+            && phase_ != Phase::PolishTimeout) {
             phase_ = Phase::Idle;
             message_.clear();
         }
@@ -223,7 +256,8 @@ bool CapsuleController::applyServiceMessage(QString message) {
 
     if (phase_ != Phase::Recording || previousPhase != Phase::Recording) resetAudioLevel();
     if (phase_ == Phase::MicrophoneBusy || phase_ == Phase::InputFieldRequired
-        || phase_ == Phase::NoSpeech || phase_ == Phase::RecordingTimeout) {
+        || phase_ == Phase::NoSpeech || phase_ == Phase::RecordingTimeout
+        || phase_ == Phase::PolishTimeout) {
         if (message != QStringLiteral("IDLE") && message != QStringLiteral("HIDE_TOOLTIP")) {
             noticeTimer_.start();
         }
@@ -459,7 +493,7 @@ bool CapsuleController::capsuleVisible() const {
     return persistent_ || phase_ == Phase::Recording || phase_ == Phase::Transcribing
         || phase_ == Phase::Polishing || phase_ == Phase::MicrophoneBusy
         || phase_ == Phase::InputFieldRequired || phase_ == Phase::NoSpeech
-        || phase_ == Phase::RecordingTimeout;
+        || phase_ == Phase::RecordingTimeout || phase_ == Phase::PolishTimeout;
 }
 
 QScreen *CapsuleController::capsuleScreen() const {

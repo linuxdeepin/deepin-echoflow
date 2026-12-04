@@ -16,6 +16,7 @@
 #include <mutex>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace echoflow {
 
@@ -34,15 +35,17 @@ public:
 
     VoiceSession(Config cfg, IRecorder& recorder, IAsrEngine& asr,
         ICommitter& committer, IUiNotifier& ui, ThreadLauncher threadLauncher = {},
-        std::chrono::milliseconds maxRecordingDuration = std::chrono::minutes(5));
+        std::chrono::milliseconds maxRecordingDuration = std::chrono::minutes(5),
+        std::chrono::milliseconds polishWait = std::chrono::minutes(5));
     VoiceSession(Config cfg, ILiveVoicePipeline& livePipeline,
         ICommitter& committer, IUiNotifier& ui, ThreadLauncher threadLauncher = {},
-        std::chrono::milliseconds maxRecordingDuration = std::chrono::minutes(5));
+        std::chrono::milliseconds maxRecordingDuration = std::chrono::minutes(5),
+        std::chrono::milliseconds polishWait = std::chrono::minutes(5));
     ~VoiceSession();
 
     // Optional; must be set before the first command and outlive this session.
     // Confirmed segments are polished in the background; pending work has a
-    // bounded wait at finish, then falls back to its raw text.
+    // bounded five-minute wait at finish, then falls back to its raw text.
     void setTextPolisher(ITextPolisher* polisher);
 
     std::string handleCommand(const std::string& command);
@@ -95,7 +98,7 @@ private:
                                std::uint64_t request = 0);
     std::string startFinalization(bool recordingTimeout = false);
     void finalize(std::uint64_t generation);
-    std::string polishText(const std::string& text);
+    std::string polishText(const std::string& text, bool* timedOut = nullptr);
     void joinCompletedWorker();
     void setPartialTextAccepting(bool accepting, bool keepPreedit = false);
     void shutdownPartialTextCallback();
@@ -105,7 +108,7 @@ private:
     std::uint64_t setStateLocked(SessionState state);
     std::pair<SessionState, std::uint64_t> phaseSnapshot() const;
     void publishPhase(SessionState state, std::uint64_t version, bool suppressIfStale = false,
-                       std::string followupMessage = {});
+                       std::vector<std::string> followupMessages = {});
     static std::string phaseName(SessionState state);
 
     Config cfg_;
@@ -126,6 +129,7 @@ private:
     std::thread finalizationWorker_;
     std::thread durationMonitorThread_;
     const std::chrono::milliseconds maxRecordingDuration_;
+    const std::chrono::milliseconds polishWait_;
     std::chrono::steady_clock::time_point recordingStartedAt_;
     bool recordingTimedOut_ = false;
     std::uint64_t nextGeneration_ = 0;

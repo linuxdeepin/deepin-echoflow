@@ -31,7 +31,8 @@ public:
     std::uint64_t start();
     void appendConfirmed(const std::string& cumulativeText);
     std::string finish(const std::string& finalText,
-                       std::chrono::milliseconds wait = std::chrono::milliseconds(1500));
+                       std::chrono::milliseconds wait = std::chrono::milliseconds(1500),
+                       bool* timedOut = nullptr);
     void cancel();
     void setRecognitionBusy(bool busy);
 

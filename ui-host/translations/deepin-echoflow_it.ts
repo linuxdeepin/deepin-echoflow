@@ -4,43 +4,48 @@
 <context>
     <name>CapsuleController</name>
     <message>
-        <location filename="../CapsuleController.cpp" line="121"/>
-        <location filename="../CapsuleController.cpp" line="192"/>
+        <location filename="../CapsuleController.cpp" line="134"/>
+        <location filename="../CapsuleController.cpp" line="216"/>
         <source>Cancelling</source>
         <translation>Annullamento</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="171"/>
+        <location filename="../CapsuleController.cpp" line="187"/>
         <source>Listening</source>
         <translation>In ascolto</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="174"/>
+        <location filename="../CapsuleController.cpp" line="191"/>
         <source>Recognition in progress...</source>
         <translation>Riconoscimento in corso...</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="177"/>
+        <location filename="../CapsuleController.cpp" line="195"/>
         <source>Recognizing and polishing...</source>
         <translation>Riconoscimento e revisione...</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="180"/>
+        <location filename="../CapsuleController.cpp" line="198"/>
         <source>Microphone is in use</source>
         <translation>Il microfono è occupato</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="183"/>
+        <location filename="../CapsuleController.cpp" line="201"/>
         <source>Activate an input field</source>
         <translation>Attiva un campo di testo</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="186"/>
+        <location filename="../CapsuleController.cpp" line="205"/>
         <source>No speech detected</source>
         <translation>Nessuna voce rilevata</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="189"/>
+        <location filename="../CapsuleController.cpp" line="212"/>
+        <source>Polishing timed out</source>
+        <translation>Tempo di revisione scaduto</translation>
+    </message>
+    <message>
+        <location filename="../CapsuleController.cpp" line="209"/>
         <source>Recording timed out</source>
         <translation>Tempo di registrazione scaduto</translation>
     </message>
@@ -49,12 +54,12 @@
         <translation type="vanished">Trascrizione</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="411"/>
+        <location filename="../CapsuleController.cpp" line="442"/>
         <source>Hold the left mouse button or right Ctrl to talk</source>
         <translation>Tieni premuto il pulsante sinistro del mouse o Ctrl destro per parlare</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="412"/>
+        <location filename="../CapsuleController.cpp" line="443"/>
         <source>Hold right Ctrl to talk</source>
         <translation>Tieni premuto Ctrl destro per parlare</translation>
     </message>
@@ -62,7 +67,7 @@
 <context>
     <name>EchoFlowTooltip</name>
     <message>
-        <location filename="../../qml/EchoFlowTooltip.qml" line="139"/>
+        <location filename="../../qml/EchoFlowTooltip.qml" line="213"/>
         <source>Start recording</source>
         <translation>Avvia registrazione</translation>
     </message>
@@ -282,38 +287,38 @@
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../main.cpp" line="352"/>
+        <location filename="../main.cpp" line="359"/>
         <source>Failed to load the settings schema.</source>
         <translation>Impossibile caricare lo schema delle impostazioni.</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="463"/>
+        <location filename="../main.cpp" line="495"/>
         <source>Press %1 to start speaking</source>
         <translation>Premi %1 per iniziare a parlare</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="466"/>
+        <location filename="../main.cpp" line="498"/>
         <source>Hold %1 to talk</source>
         <translation>Tieni premuto %1 per parlare</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="469"/>
+        <location filename="../main.cpp" line="501"/>
         <source>Hold the left mouse button to talk</source>
         <translation>Tieni premuto il pulsante sinistro del mouse per parlare</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="486"/>
+        <location filename="../main.cpp" line="518"/>
         <location filename="../SettingsTranslation.cpp" line="18"/>
         <source>Usage Guide</source>
         <translation>Guida all’uso</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="487"/>
+        <location filename="../main.cpp" line="519"/>
         <source>Settings</source>
         <translation>Impostazioni</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="489"/>
+        <location filename="../main.cpp" line="521"/>
         <source>Quit</source>
         <translation>Esci</translation>
     </message>
@@ -555,6 +560,34 @@
     </message>
 </context>
 <context>
+    <name>SmartPolishPrompt</name>
+    <message>
+        <location filename="../SmartPolishPrompt.qml" line="48"/>
+        <source>Close</source>
+        <translation>Chiudi</translation>
+    </message>
+    <message>
+        <location filename="../SmartPolishPrompt.qml" line="85"/>
+        <source>Enable Smart Polish</source>
+        <translation>Attiva la revisione intelligente</translation>
+    </message>
+    <message>
+        <location filename="../SmartPolishPrompt.qml" line="96"/>
+        <source>Intelligently handles spoken fillers like ‘uh’ and ‘um’.</source>
+        <translation>Una volta attivata, rimuove intercalari come «ehm» e migliora il testo.</translation>
+    </message>
+    <message>
+        <location filename="../SmartPolishPrompt.qml" line="118"/>
+        <source>Don&apos;t remind me</source>
+        <translation>Non ricordarmelo più</translation>
+    </message>
+    <message>
+        <location filename="../SmartPolishPrompt.qml" line="129"/>
+        <source>Enable now</source>
+        <translation>Attiva ora</translation>
+    </message>
+</context>
+<context>
     <name>echoflow::EchoFlowSettings</name>
     <message>
         <location filename="../EchoFlowSettings.cpp" line="273"/>
@@ -686,29 +719,6 @@
         <location filename="../SettingsDialog.cpp" line="117"/>
         <source>Download a polish model to enable polishing.</source>
         <translation>Scarica un modello di revisione per attivare la funzione.</translation>
-    </message>
-</context>
-<context>
-    <name>SmartPolishPrompt</name>
-    <message>
-        <source>Close</source>
-        <translation>Chiudi</translation>
-    </message>
-    <message>
-        <source>Enable Smart Polish</source>
-        <translation>Attiva la revisione intelligente</translation>
-    </message>
-    <message>
-        <source>Intelligently handles spoken fillers like ‘uh’ and ‘um’.</source>
-        <translation>Una volta attivata, rimuove intercalari come «ehm» e migliora il testo.</translation>
-    </message>
-    <message>
-        <source>Don&apos;t remind me</source>
-        <translation>Non ricordarmelo più</translation>
-    </message>
-    <message>
-        <source>Enable now</source>
-        <translation>Attiva ora</translation>
     </message>
 </context>
 </TS>

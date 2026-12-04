@@ -788,6 +788,8 @@ private slots:
     void latePolishDoesNotCrossRecordingSessions();
     void futureConfirmationDoesNotRevertPolishedPrefix();
     void livePolishTimeoutCommitsRawWithoutWaitingForModel();
+    void polishTimeoutIsNotReportedWhenCommitFails();
+    void recordingAndPolishTimeoutsAreBothReported();
     void cancelDuringPolishAbortsAndDiscards();
     void tooShortAudioIsCancelled();
     void cancelDiscardsRecording();
@@ -854,9 +856,11 @@ static VoiceSession makeSession(
 }
 
 static VoiceSession makeLiveSession(
-    FakeLivePipeline& pipeline, FakeCommitter& committer, FakeUi& ui)
+    FakeLivePipeline& pipeline, FakeCommitter& committer, FakeUi& ui,
+    std::chrono::milliseconds polishWait = std::chrono::minutes(5))
 {
-    return VoiceSession(Config::defaultConfig(), pipeline, committer, ui);
+    return VoiceSession(Config::defaultConfig(), pipeline, committer, ui, {},
+                        std::chrono::minutes(5), polishWait);
 }
 
 void TestVoiceSession::missingModelPromptsOnlyWhenRecordingIsRequested()
@@ -1365,7 +1369,7 @@ void TestVoiceSession::livePolishTimeoutCommitsRawWithoutWaitingForModel()
     pipeline.result = "blocked";
     FakeCommitter committer;
     FakeUi ui;
-    auto session = makeLiveSession(pipeline, committer, ui);
+    auto session = makeLiveSession(pipeline, committer, ui, 1500ms);
     ScopeExit release{[&] { polisher.release(); }};
     session.setTextPolisher(&polisher);
     session.handleCommand("START");
@@ -1375,7 +1379,14 @@ void TestVoiceSession::livePolishTimeoutCommitsRawWithoutWaitingForModel()
     session.handleCommand("STOP");
     QTRY_COMPARE_WITH_TIMEOUT(session.state(), SessionState::Idle, 2500);
     QVERIFY(std::chrono::steady_clock::now() - started < 2500ms);
+    QVERIFY(ui.waitForMessage("POLISH_TIMEOUT"));
     QVERIFY(ui.waitForMessage("IDLE"));
+    const auto firstMessages = ui.messages();
+    const auto timeoutMessage = std::find(firstMessages.begin(), firstMessages.end(), "POLISH_TIMEOUT");
+    const auto firstIdle = std::find(firstMessages.begin(), firstMessages.end(), "IDLE");
+    QVERIFY(timeoutMessage != firstMessages.end());
+    QVERIFY(firstIdle != firstMessages.end());
+    QVERIFY(timeoutMessage < firstIdle);
     QCOMPARE(committer.texts(), (std::vector<std::string>{"blocked"}));
     polisher.release();
     pipeline.result = "next";
@@ -1384,6 +1395,105 @@ void TestVoiceSession::livePolishTimeoutCommitsRawWithoutWaitingForModel()
     QTRY_COMPARE(session.state(), SessionState::Idle);
     QVERIFY(ui.waitForMessage("IDLE"));
     QCOMPARE(committer.texts(), (std::vector<std::string>{"blocked", "late:next"}));
+}
+
+void TestVoiceSession::polishTimeoutIsNotReportedWhenCommitFails()
+{
+    struct SlowPolisher : ITextPolisher {
+        std::mutex mutex;
+        std::condition_variable condition;
+        bool entered = false;
+        bool released = false;
+        std::string polish(const std::string&, const std::function<bool()>&) override
+        {
+            std::unique_lock<std::mutex> lock(mutex);
+            entered = true;
+            condition.notify_all();
+            condition.wait(lock, [&] { return released; });
+            return {};
+        }
+        void release()
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            released = true;
+            condition.notify_all();
+        }
+        bool waitForEntered()
+        {
+            std::unique_lock<std::mutex> lock(mutex);
+            return condition.wait_for(lock, 1s, [&] { return entered; });
+        }
+    } polisher;
+    FakeLivePipeline pipeline;
+    pipeline.result = "text";
+    FakeCommitter committer;
+    committer.ret = {false, "commit failed"};
+    FakeUi ui;
+    auto session = makeLiveSession(pipeline, committer, ui, 1500ms);
+    ScopeExit release{[&] { polisher.release(); }};
+    session.setTextPolisher(&polisher);
+    session.handleCommand("START");
+    pipeline.confirm("text");
+    QVERIFY(polisher.waitForEntered());
+
+    session.handleCommand("STOP");
+    QTRY_COMPARE_WITH_TIMEOUT(session.state(), SessionState::Idle, 2500);
+    QVERIFY(ui.waitForMessage("IDLE"));
+    const auto messages = ui.messages();
+    QVERIFY(std::find(messages.begin(), messages.end(), "POLISH_TIMEOUT") == messages.end());
+    polisher.release();
+}
+
+void TestVoiceSession::recordingAndPolishTimeoutsAreBothReported()
+{
+    struct SlowPolisher : ITextPolisher {
+        std::mutex mutex;
+        std::condition_variable condition;
+        bool entered = false;
+        bool released = false;
+        std::string polish(const std::string&, const std::function<bool()>&) override
+        {
+            std::unique_lock<std::mutex> lock(mutex);
+            entered = true;
+            condition.notify_all();
+            condition.wait(lock, [&] { return released; });
+            return {};
+        }
+        void release()
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            released = true;
+            condition.notify_all();
+        }
+        bool waitForEntered()
+        {
+            std::unique_lock<std::mutex> lock(mutex);
+            return condition.wait_for(lock, 1s, [&] { return entered; });
+        }
+    } polisher;
+    FakeLivePipeline pipeline;
+    pipeline.result = "text";
+    FakeCommitter committer;
+    FakeUi ui;
+    VoiceSession session(Config::defaultConfig(), pipeline, committer, ui, {}, 60ms, 1500ms);
+    ScopeExit release{[&] { polisher.release(); }};
+    session.setTextPolisher(&polisher);
+    session.handleCommand("START");
+    pipeline.confirm("text");
+    QVERIFY(polisher.waitForEntered());
+
+    QTRY_COMPARE_WITH_TIMEOUT(session.state(), SessionState::Idle, 3000);
+    QVERIFY(ui.waitForMessage("RECORDING_TIMEOUT"));
+    QVERIFY(ui.waitForMessage("POLISH_TIMEOUT"));
+    QVERIFY(ui.waitForMessage("IDLE"));
+    const auto messages = ui.messages();
+    const auto recordingTimeout = std::find(messages.begin(), messages.end(), "RECORDING_TIMEOUT");
+    const auto polishTimeout = std::find(messages.begin(), messages.end(), "POLISH_TIMEOUT");
+    const auto idle = std::find(messages.begin(), messages.end(), "IDLE");
+    QVERIFY(recordingTimeout < polishTimeout);
+    QVERIFY(polishTimeout < idle);
+    QCOMPARE(committer.texts(), (std::vector<std::string>{"text"}));
+    polisher.release();
 }
 
 void TestVoiceSession::cancelDuringPolishAbortsAndDiscards()
