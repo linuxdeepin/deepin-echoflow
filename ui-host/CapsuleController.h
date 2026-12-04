@@ -93,6 +93,7 @@ private:
         InputFieldRequired,
         NoSpeech,
         RecordingTimeout,
+        PolishTimeout,
         Polishing,
         Transcribing,
         Cancelling,
@@ -118,6 +119,7 @@ private:
     Phase phase_ = Phase::Idle;
     QTimer noticeTimer_;
     QString message_;
+    QString queuedTimeoutNotice_;
     double audioLevel_ = 0;
     QVariantList audioLevels_{0.0, 0.0, 0.0, 0.0, 0.0,
                                0.0, 0.0, 0.0, 0.0, 0.0};

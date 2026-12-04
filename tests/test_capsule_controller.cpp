@@ -83,6 +83,8 @@ private slots:
     void persistentIdleIsVisibleAndRequestsStatus();
     void transientIdleIsHidden();
     void voiceUiIsGatedUntilOnboardingCompletes();
+    void polishTimeoutRemainsVisibleAfterIdle();
+    void timeoutNoticesAreShownSequentially();
     void closingPersistentCapsuleHidesAndCancels();
     void reopeningBeforeIdleShowsCancelling();
     void persistentIdleMessageRemainsVisible();
@@ -183,6 +185,35 @@ void CapsuleControllerTest::voiceUiIsGatedUntilOnboardingCompletes() {
 
     controller.setVoiceUiEnabled(false);
     QVERIFY(!capsuleSpy.constLast().at(0).toBool());
+}
+
+void CapsuleControllerTest::polishTimeoutRemainsVisibleAfterIdle() {
+    CapsuleController controller(ignoreCommands());
+    QSignalSpy capsuleSpy(&controller, &CapsuleController::capsuleChanged);
+
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("POLISHING")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("POLISH_TIMEOUT")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("IDLE")));
+
+    const CapsuleState state = stateAt(capsuleSpy, capsuleSpy.count() - 1);
+    QVERIFY(state.visible);
+    QCOMPARE(state.phase, QStringLiteral("polish_timeout"));
+    QCOMPARE(state.message, QStringLiteral("Polishing timed out"));
+}
+
+void CapsuleControllerTest::timeoutNoticesAreShownSequentially() {
+    CapsuleController controller(ignoreCommands());
+    QSignalSpy capsuleSpy(&controller, &CapsuleController::capsuleChanged);
+
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("RECORDING_TIMEOUT")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("POLISH_TIMEOUT")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("IDLE")));
+    QCOMPARE(stateAt(capsuleSpy, capsuleSpy.count() - 1).message,
+             QStringLiteral("Recording timed out"));
+
+    QTRY_COMPARE_WITH_TIMEOUT(stateAt(capsuleSpy, capsuleSpy.count() - 1).message,
+                              QStringLiteral("Polishing timed out"), 3500);
+    QVERIFY(stateAt(capsuleSpy, capsuleSpy.count() - 1).visible);
 }
 
 void CapsuleControllerTest::closingPersistentCapsuleHidesAndCancels() {

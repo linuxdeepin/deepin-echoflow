@@ -68,7 +68,7 @@ VoiceSession::ThreadLauncher defaultThreadLauncher()
 
 VoiceSession::VoiceSession(Config cfg, IRecorder& recorder, IAsrEngine& asr,
     ICommitter& committer, IUiNotifier& ui, ThreadLauncher threadLauncher,
-    std::chrono::milliseconds maxRecordingDuration)
+    std::chrono::milliseconds maxRecordingDuration, std::chrono::milliseconds polishWait)
     : cfg_(std::move(cfg))
     , recorder_(&recorder)
     , asr_(&asr)
@@ -76,6 +76,7 @@ VoiceSession::VoiceSession(Config cfg, IRecorder& recorder, IAsrEngine& asr,
     , ui_(ui)
     , threadLauncher_(threadLauncher ? std::move(threadLauncher) : defaultThreadLauncher())
     , maxRecordingDuration_(maxRecordingDuration)
+    , polishWait_(polishWait)
 {
     nextGeneration_ = static_cast<std::uint64_t>(
         std::chrono::steady_clock::now().time_since_epoch().count());
@@ -85,7 +86,7 @@ VoiceSession::VoiceSession(Config cfg, IRecorder& recorder, IAsrEngine& asr,
 
 VoiceSession::VoiceSession(Config cfg, ILiveVoicePipeline& livePipeline,
     ICommitter& committer, IUiNotifier& ui, ThreadLauncher threadLauncher,
-    std::chrono::milliseconds maxRecordingDuration)
+    std::chrono::milliseconds maxRecordingDuration, std::chrono::milliseconds polishWait)
     : cfg_(std::move(cfg))
     , livePipeline_(&livePipeline)
     , committer_(committer)
@@ -93,6 +94,7 @@ VoiceSession::VoiceSession(Config cfg, ILiveVoicePipeline& livePipeline,
     , threadLauncher_(threadLauncher ? std::move(threadLauncher) : defaultThreadLauncher())
     , partialCallbackState_(std::make_shared<PartialCallbackState>())
     , maxRecordingDuration_(maxRecordingDuration)
+    , polishWait_(polishWait)
 {
     nextGeneration_ = static_cast<std::uint64_t>(
         std::chrono::steady_clock::now().time_since_epoch().count());
@@ -740,11 +742,12 @@ void VoiceSession::finalize(std::uint64_t generation)
         log("transcript: " + text);
     }
     const bool noSpeechDetected = text.empty() && !recognitionFailed;
+    bool polishTimedOut = false;
     if (text.empty()) {
         if (streamingPolisher_) streamingPolisher_->cancel();
     } else if (streamingPolisher_) {
         ui_.send("POLISHING");
-        text = polishText(text);
+        text = polishText(text, &polishTimedOut);
     }
     setPartialTextAccepting(false);
     if (cfg_.stripTrailingPunctuation) {
@@ -771,9 +774,11 @@ void VoiceSession::finalize(std::uint64_t generation)
         }
     }
 
+    bool commitSucceeded = false;
     if (commitClaimed) {
         try {
             const auto [ok, detail] = committer_.commitText(text, generation);
+            commitSucceeded = ok;
             if (!ok) {
                 log("voice commit failed: " + detail);
                 committer_.cancelVoiceSession(generation);
@@ -816,19 +821,21 @@ void VoiceSession::finalize(std::uint64_t generation)
         }
     }
     if (notifyIdle) {
-        const std::string followup = notifyRecordingTimeout ? "RECORDING_TIMEOUT"
-            : notifyNoSpeech ? "NO_SPEECH" : std::string{};
-        publishPhase(SessionState::Idle, idleVersion, false, followup);
+        std::vector<std::string> followups;
+        if (notifyRecordingTimeout) followups.emplace_back("RECORDING_TIMEOUT");
+        if (polishTimedOut && commitSucceeded) followups.emplace_back("POLISH_TIMEOUT");
+        if (followups.empty() && notifyNoSpeech) followups.emplace_back("NO_SPEECH");
+        publishPhase(SessionState::Idle, idleVersion, false, std::move(followups));
     }
 }
 
-std::string VoiceSession::polishText(const std::string& text)
+std::string VoiceSession::polishText(const std::string& text, bool* timedOut)
 {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (cancelRequested_ || shuttingDown_) return text;
     }
-    return streamingPolisher_->finish(text);
+    return streamingPolisher_->finish(text, polishWait_, timedOut);
 }
 
 void VoiceSession::joinCompletedWorker()
@@ -997,13 +1004,17 @@ std::pair<SessionState, std::uint64_t> VoiceSession::phaseSnapshot() const
 }
 
 void VoiceSession::publishPhase(
-    SessionState state, std::uint64_t version, bool suppressIfStale, std::string followupMessage)
+    SessionState state, std::uint64_t version, bool suppressIfStale,
+    std::vector<std::string> followupMessages)
 {
     bool drain = false;
     {
         std::lock_guard<std::mutex> lock(phaseNotificationMutex_);
-        if (!followupMessage.empty()) {
-            phaseNotifications_.push_back(PhaseNotification {SessionState::Idle, 0, false, std::move(followupMessage)});
+        for (auto& message : followupMessages) {
+            if (!message.empty()) {
+                phaseNotifications_.push_back(
+                    PhaseNotification {SessionState::Idle, 0, false, std::move(message)});
+            }
         }
         phaseNotifications_.push_back(PhaseNotification { state, version, suppressIfStale, {} });
         if (!phaseNotificationDraining_) {

@@ -4,43 +4,48 @@
 <context>
     <name>CapsuleController</name>
     <message>
-        <location filename="../CapsuleController.cpp" line="121"/>
-        <location filename="../CapsuleController.cpp" line="192"/>
+        <location filename="../CapsuleController.cpp" line="134"/>
+        <location filename="../CapsuleController.cpp" line="216"/>
         <source>Cancelling</source>
         <translation>正在取消</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="171"/>
+        <location filename="../CapsuleController.cpp" line="187"/>
         <source>Listening</source>
         <translation>正在聆听</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="174"/>
+        <location filename="../CapsuleController.cpp" line="191"/>
         <source>Recognition in progress...</source>
         <translation>识别优化中…</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="177"/>
+        <location filename="../CapsuleController.cpp" line="195"/>
         <source>Recognizing and polishing...</source>
         <translation>识别优化中…</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="180"/>
+        <location filename="../CapsuleController.cpp" line="198"/>
         <source>Microphone is in use</source>
         <translation>麦克风被占用</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="183"/>
+        <location filename="../CapsuleController.cpp" line="201"/>
         <source>Activate an input field</source>
         <translation>请在输入框触发</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="186"/>
+        <location filename="../CapsuleController.cpp" line="205"/>
         <source>No speech detected</source>
         <translation>未识别到语音</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="189"/>
+        <location filename="../CapsuleController.cpp" line="212"/>
+        <source>Polishing timed out</source>
+        <translation>润色超时</translation>
+    </message>
+    <message>
+        <location filename="../CapsuleController.cpp" line="209"/>
         <source>Recording timed out</source>
         <translation>录音超时</translation>
     </message>
@@ -49,12 +54,12 @@
         <translation type="vanished">正在转写</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="411"/>
+        <location filename="../CapsuleController.cpp" line="442"/>
         <source>Hold the left mouse button or right Ctrl to talk</source>
         <translation>长按鼠标或右 Ctrl 说话</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="412"/>
+        <location filename="../CapsuleController.cpp" line="443"/>
         <source>Hold right Ctrl to talk</source>
         <translation>按住右 Ctrl 说话</translation>
     </message>
@@ -62,7 +67,7 @@
 <context>
     <name>EchoFlowTooltip</name>
     <message>
-        <location filename="../../qml/EchoFlowTooltip.qml" line="139"/>
+        <location filename="../../qml/EchoFlowTooltip.qml" line="213"/>
         <source>Start recording</source>
         <translation>开始录音</translation>
     </message>
@@ -282,38 +287,38 @@
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../main.cpp" line="352"/>
+        <location filename="../main.cpp" line="359"/>
         <source>Failed to load the settings schema.</source>
         <translation>无法加载设置 schema。</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="463"/>
+        <location filename="../main.cpp" line="495"/>
         <source>Press %1 to start speaking</source>
         <translation>点按 %1 开始说话</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="466"/>
+        <location filename="../main.cpp" line="498"/>
         <source>Hold %1 to talk</source>
         <translation>按住 %1 说话</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="469"/>
+        <location filename="../main.cpp" line="501"/>
         <source>Hold the left mouse button to talk</source>
         <translation>按住鼠标左键说话</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="486"/>
+        <location filename="../main.cpp" line="518"/>
         <location filename="../SettingsTranslation.cpp" line="18"/>
         <source>Usage Guide</source>
         <translation>使用引导</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="487"/>
+        <location filename="../main.cpp" line="519"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="489"/>
+        <location filename="../main.cpp" line="521"/>
         <source>Quit</source>
         <translation>退出</translation>
     </message>
@@ -555,6 +560,34 @@
     </message>
 </context>
 <context>
+    <name>SmartPolishPrompt</name>
+    <message>
+        <location filename="../SmartPolishPrompt.qml" line="48"/>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../SmartPolishPrompt.qml" line="85"/>
+        <source>Enable Smart Polish</source>
+        <translation>开启智能润色</translation>
+    </message>
+    <message>
+        <location filename="../SmartPolishPrompt.qml" line="96"/>
+        <source>Intelligently handles spoken fillers like ‘uh’ and ‘um’.</source>
+        <translation>开启后，可对“啊、嗯”等口语智能处理</translation>
+    </message>
+    <message>
+        <location filename="../SmartPolishPrompt.qml" line="118"/>
+        <source>Don&apos;t remind me</source>
+        <translation>不再提醒</translation>
+    </message>
+    <message>
+        <location filename="../SmartPolishPrompt.qml" line="129"/>
+        <source>Enable now</source>
+        <translation>立即开启</translation>
+    </message>
+</context>
+<context>
     <name>echoflow::EchoFlowSettings</name>
     <message>
         <location filename="../EchoFlowSettings.cpp" line="273"/>
@@ -686,29 +719,6 @@
         <location filename="../SettingsDialog.cpp" line="117"/>
         <source>Download a polish model to enable polishing.</source>
         <translation>请先下载润色模型，再开启润色功能。</translation>
-    </message>
-</context>
-<context>
-    <name>SmartPolishPrompt</name>
-    <message>
-        <source>Close</source>
-        <translation>关闭</translation>
-    </message>
-    <message>
-        <source>Enable Smart Polish</source>
-        <translation>开启智能润色</translation>
-    </message>
-    <message>
-        <source>Intelligently handles spoken fillers like ‘uh’ and ‘um’.</source>
-        <translation>开启后，可对“啊、嗯”等口语智能处理</translation>
-    </message>
-    <message>
-        <source>Don&apos;t remind me</source>
-        <translation>不再提醒</translation>
-    </message>
-    <message>
-        <source>Enable now</source>
-        <translation>立即开启</translation>
     </message>
 </context>
 </TS>

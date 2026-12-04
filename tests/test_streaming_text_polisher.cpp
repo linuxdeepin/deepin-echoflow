@@ -288,7 +288,9 @@ void TestStreamingTextPolisher::timeoutKeepsCompletedEditsAndRawTail()
     worker.appendConfirmed("first tail");
     QVERIFY(model.waitForInput("tail"));
     const auto started = std::chrono::steady_clock::now();
-    QCOMPARE(worker.finish("first tail", 25ms), std::string("P(first) tail"));
+    bool timedOut = false;
+    QCOMPARE(worker.finish("first tail", 25ms, &timedOut), std::string("P(first) tail"));
+    QVERIFY(timedOut);
     QVERIFY(std::chrono::steady_clock::now() - started < 500ms);
 }
 

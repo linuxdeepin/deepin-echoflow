@@ -77,8 +77,10 @@ std::string StreamingTextPolisher::render(const Session& session)
     return result;
 }
 
-std::string StreamingTextPolisher::finish(const std::string& text, std::chrono::milliseconds wait)
+std::string StreamingTextPolisher::finish(const std::string& text, std::chrono::milliseconds wait,
+                                          bool* timedOut)
 {
+    if (timedOut) *timedOut = false;
     const auto started = std::chrono::steady_clock::now();
     std::unique_lock<std::mutex> lock(mutex_);
     if (!session_ || session_->abort || session_->sealed) return text;
@@ -86,11 +88,12 @@ std::string StreamingTextPolisher::finish(const std::string& text, std::chrono::
     const auto session = session_;
     if (session->abort) return text;
     session->sealed = true;
-    ready_.wait_until(lock, started + wait, [&] {
+    const bool completed = ready_.wait_until(lock, started + wait, [&] {
         return session->abort || std::all_of(session->pieces.begin(), session->pieces.end(),
                                              [](const Piece& piece) { return piece.done; });
     });
     if (session->abort) return text;
+    if (timedOut) *timedOut = !completed;
     const std::string result = render(*session);
     const size_t unfinished = static_cast<size_t>(std::count_if(
         session->pieces.begin(), session->pieces.end(), [](const Piece& piece) { return !piece.done; }));
