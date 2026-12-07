@@ -22,13 +22,14 @@ if(ECHOFLOW_CPU_TARGET STREQUAL "runtime")
         message(FATAL_ERROR
             "ECHOFLOW_CPU_TARGET=runtime currently requires an amd64 build host")
     endif()
-    # Build a baseline plus optimized ggml CPU backend modules. ggml loads the
-    # best module supported by the running CPU, so one amd64 package works on
-    # CPUs both below and above the x86-64-v3 feature level.
+    # Build generic, SSE4.2+AVX, and x86-64-v3 ggml CPU backend modules.
+    # ggml loads the best module supported by the running CPU, so one amd64
+    # package covers baseline, Sandy Bridge-class, and AVX2/v3-capable CPUs.
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)
     set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
-    set(GGML_CPU_X86_BASELINE_V3 ON CACHE BOOL "" FORCE)
+    set(GGML_CPU_X86_BASELINE_V3 OFF CACHE BOOL "" FORCE)
+    set(GGML_CPU_X86_BASELINE_AVX ON CACHE BOOL "" FORCE)
     set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 elseif(ECHOFLOW_CPU_TARGET STREQUAL "x86-64-v3")
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)

@@ -188,6 +188,8 @@ option(GGML_VXE              "ggml: enable vxe"               ${GGML_NATIVE})
 option(GGML_CPU_ALL_VARIANTS "ggml: build all variants of the CPU backend (requires GGML_BACKEND_DL)" OFF)
 option(GGML_CPU_X86_BASELINE_V3
     "ggml: build only generic x86-64 and x86-64-v3 CPU variants" OFF)
+option(GGML_CPU_X86_BASELINE_AVX
+    "ggml: build generic x86-64, SSE4.2+AVX, and x86-64-v3 CPU variants" OFF)
 set(GGML_CPU_ARM_ARCH        "" CACHE STRING "ggml: CPU architecture for ARM")
 set(GGML_CPU_POWERPC_CPUTYPE "" CACHE STRING "ggml: CPU type for PowerPC")
 

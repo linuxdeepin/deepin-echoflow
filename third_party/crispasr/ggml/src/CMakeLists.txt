@@ -491,7 +491,14 @@ if (GGML_CPU_ALL_VARIANTS)
         message(FATAL_ERROR "Cannot use both GGML_CPU_ARM_ARCH and GGML_CPU_ALL_VARIANTS")
     endif()
     if (GGML_SYSTEM_ARCH STREQUAL "x86")
-        if (GGML_CPU_X86_BASELINE_V3)
+        if (GGML_CPU_X86_BASELINE_AVX)
+            # Keep a generic fallback, a Sandy Bridge-class SSE4.2+AVX path,
+            # and an ABI-defined x86-64-v3 path for AVX2/FMA-capable CPUs.
+            ggml_add_cpu_backend_variant(x64)
+            ggml_add_cpu_backend_variant(sandybridge SSE42 AVX)
+            ggml_add_cpu_backend_variant(x86-64-v3
+                SSE42 AVX F16C FMA AVX2 BMI2 X86_64_V3)
+        elseif (GGML_CPU_X86_BASELINE_V3)
             # Keep one generic fallback and one ABI-defined x86-64-v3 path.
             ggml_add_cpu_backend_variant(x64)
             ggml_add_cpu_backend_variant(x86-64-v3
