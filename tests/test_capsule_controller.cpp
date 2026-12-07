@@ -503,8 +503,15 @@ void CapsuleControllerTest::qmlCapsuleLoadsAndUsesDciStateIcons()
     auto *icon = window->findChild<QObject *>(QStringLiteral("capsuleStatusIcon"));
     QVERIFY(icon);
     QTRY_COMPARE(icon->property("name").toString(), QStringLiteral("microphone_disabled"));
+    QCOMPARE(icon->property("statusTint").value<QColor>(), QColor(QStringLiteral("#ff4d3a")));
     auto *statusMessage = window->findChild<QObject *>(QStringLiteral("capsuleStatusMessage"));
     QVERIFY(statusMessage);
+    QVERIFY(statusMessage->property("color").value<QColor>() != QColor(QStringLiteral("#ff4d3a")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("NO_SPEECH")));
+    QTRY_VERIFY(statusMessage->property("color").value<QColor>() != QColor(QStringLiteral("#ff4d3a")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("POLISHING")));
+    QVERIFY(controller.applyServiceMessage(QStringLiteral("RECORDING_TIMEOUT")));
+    QTRY_VERIFY(statusMessage->property("color").value<QColor>() != QColor(QStringLiteral("#ff4d3a")));
     auto *polishGlow = window->findChild<QQuickItem *>(QStringLiteral("polishGlow"));
     auto *polishGlowGradient = window->findChild<QObject *>(QStringLiteral("polishGlowGradient"));
     QVERIFY(polishGlow);

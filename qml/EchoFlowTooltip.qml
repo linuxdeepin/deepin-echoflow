@@ -317,6 +317,9 @@ Window {
                 sourceSize: Qt.size(width, height)
                 theme: D.DTK.themeType
                 name: root.statusIcon.length > 0 ? root.statusIcon : "voice_input"
+                property color statusTint: root.statusIcon.length > 0 ? "#ff4d3a"
+                    : (D.DTK.themeType === D.ApplicationHelper.DarkType ? "#e3e5e8" : "#3d4148")
+                palette.foreground: statusTint
                 visible: root.statusIcon.length > 0
             }
             Label {
@@ -326,8 +329,9 @@ Window {
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
                 horizontalAlignment: root.statusIcon.length > 0 ? Text.AlignLeft : Text.AlignHCenter
-                color: root.phase === "microphone_busy" || root.phase === "no_speech"
-                       || root.phase === "recording_timeout" ? "#ff4d3a" : (D.DTK.themeType === D.ApplicationHelper.DarkType ? "#e3e5e8" : "#3d4148")
+                // Error/status icons carry the red emphasis from the design;
+                // keep the accompanying label in the normal text color.
+                color: D.DTK.themeType === D.ApplicationHelper.DarkType ? "#e3e5e8" : "#3d4148"
                 font.pixelSize: 13
                 verticalAlignment: Text.AlignVCenter
             }
