@@ -9,6 +9,7 @@
 #include <QObject>
 #include <QString>
 #include <QHash>
+#include <QSet>
 
 namespace echoflow {
 
@@ -59,6 +60,7 @@ private:
 
     QHash<QString, ModelDownloader*> active_;
     QHash<QString, DownloadSnapshot> cache_;
+    QSet<QString> cancelRequested_;
 };
 
 }  // namespace echoflow

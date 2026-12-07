@@ -4,6 +4,7 @@
 #include "PointerEventSource.h"
 
 #include "XEventMonitorSource.h"
+#include "Logging.h"
 
 #include <QGuiApplication>
 
@@ -11,7 +12,7 @@ std::unique_ptr<PointerEventSource> PointerEventSource::createForSession() {
     if (XEventMonitorSource::platformSupported()) {
         return std::make_unique<XEventMonitorSource>();
     }
-    qInfo("deepin-echoflow long-press: unsupported platform %s",
-          qPrintable(QGuiApplication::platformName()));
+    qCDebug(echoFlowUiLog) << "long-press: unsupported platform"
+                          << QGuiApplication::platformName();
     return nullptr;
 }

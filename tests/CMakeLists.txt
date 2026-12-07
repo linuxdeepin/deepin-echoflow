@@ -13,6 +13,12 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     find_package(Dtk6 COMPONENTS Widget Gui REQUIRED)
     enable_testing()
 
+    add_executable(test_logging_rules test_logging_rules.cpp)
+    target_include_directories(test_logging_rules PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+    target_link_libraries(test_logging_rules PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME test_logging_rules COMMAND test_logging_rules)
+
     add_executable(test_onboarding_state
         test_onboarding_state.cpp
         ../ui-host/OnboardingState.cpp)
@@ -118,6 +124,13 @@ add_test(NAME session_lifecycle_tests
 
 add_test(NAME compare_denoise_tests
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_compare_denoise.py)
+
+add_executable(test_logging_rules test_logging_rules.cpp)
+target_include_directories(test_logging_rules PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+target_link_libraries(test_logging_rules PRIVATE Qt6::Core Qt6::Test)
+echoflow_enable_dead_strip(test_logging_rules)
+add_test(NAME test_logging_rules COMMAND test_logging_rules)
 
 set(ECHOFLOW_TESTS
     test_addon_command_client

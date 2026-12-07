@@ -5,6 +5,7 @@
 
 #include "CapsuleController.h"
 #include "UiProtocol.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QSocketNotifier>
@@ -69,6 +70,7 @@ bool UiSocketServer::start(QString* error)
     connect(notifier_.get(), &QSocketNotifier::activated, this, &UiSocketServer::readPending);
     audioNotifier_ = std::make_unique<QSocketNotifier>(audioFd_, QSocketNotifier::Read, this);
     connect(audioNotifier_.get(), &QSocketNotifier::activated, this, &UiSocketServer::readAudioPending);
+    qCDebug(echoFlowUiLog) << "UI sockets listening at" << path_ << "and" << audioPath_;
     return true;
 }
 
@@ -79,6 +81,9 @@ void UiSocketServer::readPending()
         const ssize_t size = recv(fd_, buffer, sizeof(buffer), 0);
         if (size < 0) {
             if (errno == EINTR) continue;
+            if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                qCWarning(echoFlowUiLog) << "UI socket receive failed:" << std::strerror(errno);
+            }
             return;
         }
         const auto message = QString::fromUtf8(buffer, static_cast<qsizetype>(size)).trimmed();
@@ -105,6 +110,9 @@ void UiSocketServer::readAudioPending()
         const ssize_t size = recv(audioFd_, buffer, sizeof(buffer), 0);
         if (size < 0) {
             if (errno == EINTR) continue;
+            if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                qCWarning(echoFlowUiLog) << "UI audio socket receive failed:" << std::strerror(errno);
+            }
             break;
         }
         const auto message = QString::fromUtf8(buffer, static_cast<qsizetype>(size)).trimmed();
@@ -128,7 +136,8 @@ void UiSocketServer::applyMessage(const QString& message)
     const qsizetype payloadCharacters = message.startsWith(QStringLiteral("STREAM_TEXT "))
         ? message.size() - 12 : 0;
     const bool accepted = controller_->applyServiceMessage(message);
-    qInfo("deepin-echoflow UI message: type=%s, bytes=%lld, payload_chars=%lld, accepted=%s",
-          qPrintable(type), static_cast<long long>(message.toUtf8().size()),
-          static_cast<long long>(payloadCharacters), accepted ? "true" : "false");
+    qCDebug(echoFlowUiLog) << "UI message: type=" << type
+                           << ", bytes=" << message.toUtf8().size()
+                           << ", payload_chars=" << payloadCharacters
+                           << ", accepted=" << accepted;
 }

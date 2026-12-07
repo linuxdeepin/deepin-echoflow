@@ -4,9 +4,11 @@
 #include "CapsuleController.h"
 
 #include "ScreenGeometry.h"
+#include "Logging.h"
 
 #include <utility>
 
+#include <QDebug>
 #include <QGuiApplication>
 #include <QRect>
 #include <QScreen>
@@ -514,6 +516,11 @@ void CapsuleController::schedulePlacementUpdate() {
 
 void CapsuleController::publish() {
     placementTimer_.stop();
+    if (loggedPhase_ != phase_) {
+        qCInfo(echoFlowUiLog) << "Capsule phase changed:" << phaseName(loggedPhase_)
+                              << "->" << phaseName(phase_);
+        loggedPhase_ = phase_;
+    }
     const bool visible = capsuleVisible();
     bool hasPosition = false;
     int moveX = 0;

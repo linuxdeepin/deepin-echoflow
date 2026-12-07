@@ -4,6 +4,9 @@
 #include "ModelDownloadCoordinator.h"
 
 #include "ModelDownloader.h"
+#include "Logging.h"
+
+#include <QDebug>
 
 namespace echoflow {
 
@@ -20,8 +23,11 @@ void ModelDownloadCoordinator::start(const ModelEntry& entry,
                                      const QString& baseUrl) {
     const QString id = QString::fromStdString(entry.id);
     if (active_.contains(id)) {
+        qCDebug(echoFlowUiLog) << "Ignoring duplicate model download request:" << id;
         return;  // already running — ignore double-start
     }
+
+    qCInfo(echoFlowUiLog) << "Starting model download:" << id;
 
     // Parented to `this` (the tray-host-lifetime singleton), not to any widget.
     auto* d = new ModelDownloader(entry, dir, baseUrl, this);
@@ -43,6 +49,14 @@ void ModelDownloadCoordinator::start(const ModelEntry& entry,
             [this, id](bool ok, const QString& error) {
                 cache_[id].state = ok ? DownloadState::Succeeded : DownloadState::Failed;
                 cache_[id].error = ok ? QString() : error;
+                const bool cancelled = cancelRequested_.remove(id) > 0;
+                if (ok) {
+                    qCInfo(echoFlowUiLog) << "Model download completed:" << id;
+                } else if (cancelled) {
+                    qCDebug(echoFlowUiLog) << "Model download cancelled:" << id;
+                } else {
+                    qCWarning(echoFlowUiLog) << "Model download failed:" << id << error;
+                }
                 emit stateChanged(id, cache_[id].state, error);
                 // Terminal: drop ownership. The snapshot is retained so a
                 // widget opened right after sees the result until the next
@@ -60,6 +74,7 @@ void ModelDownloadCoordinator::start(const ModelEntry& entry,
 void ModelDownloadCoordinator::cancel(const QString& id) {
     auto it = active_.find(id);
     if (it != active_.end()) {
+        cancelRequested_.insert(id);
         // cancel() emits finished(false, Cancelled) synchronously; the finished
         // lambda above handles the cache/signal/cleanup and erases from
         // active_, invalidating `it`. Do not reuse `it` below.

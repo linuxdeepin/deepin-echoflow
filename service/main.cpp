@@ -4,6 +4,7 @@
 #include "Committer.h"
 #include "AudioSegmenter.h"
 #include "Config.h"
+#include "log.h"
 #include "ProjectPaths.h"
 #include "CrispAsrEngine.h"
 #include "CrispLiveVoicePipeline.h"
@@ -173,6 +174,9 @@ int main(int argc, char** argv)
         printDefaultConfig();
         return 0;
     }
+    if (selfTest || polishInput.has_value() || transcribeFile.has_value()) {
+        echoflow::setLogOutput(stderr);
+    }
 
     echoflow::Config cfg;
     echoflow::ModelUseLock modelLock(echoflow::controlSocketPath(cfg));
@@ -193,7 +197,7 @@ int main(int argc, char** argv)
         // a downloaded model can be checked before enabling it.
         // "-" reads one transcript per stdin line through a single session,
         // which shows warm latency once the prompt prefix is cached.
-        echoflow::LocalLlmPolisher polisher(cfg.polishModelPath, cfg.crispThreads, true);
+        echoflow::LocalLlmPolisher polisher(cfg.polishModelPath, cfg.crispThreads);
         polisher.preload();
         std::vector<std::string> inputs;
         if (*polishInput == "-") {

@@ -28,7 +28,9 @@ std::string timestamp()
 {
     std::time_t now = std::time(nullptr);
     char buffer[32];
-    std::strftime(buffer, sizeof(buffer), "%Y%m%d-%H%M%S", std::localtime(&now));
+    std::tm localTime {};
+    localtime_r(&now, &localTime);
+    std::strftime(buffer, sizeof(buffer), "%Y%m%d-%H%M%S", &localTime);
     return buffer;
 }
 
