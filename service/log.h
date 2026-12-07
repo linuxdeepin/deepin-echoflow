@@ -10,13 +10,27 @@
 
 namespace echoflow {
 
+inline std::FILE*& logOutput()
+{
+    static std::FILE* output = stdout;
+    return output;
+}
+
+inline void setLogOutput(std::FILE* output)
+{
+    logOutput() = output ? output : stdout;
+}
+
 inline void log(const std::string& message)
 {
     std::time_t t = std::time(nullptr);
     char ts[20];
-    std::strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", std::localtime(&t));
-    std::printf("[%s] %s\n", ts, message.c_str());
-    std::fflush(stdout);
+    std::tm localTime {};
+    localtime_r(&t, &localTime);
+    std::strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &localTime);
+    std::FILE* output = logOutput();
+    std::fprintf(output, "[%s] %s\n", ts, message.c_str());
+    std::fflush(output);
 }
 
 }  // namespace echoflow

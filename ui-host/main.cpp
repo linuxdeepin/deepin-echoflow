@@ -11,6 +11,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -53,6 +54,7 @@
 #include "ProjectPaths.h"
 #include "EchoFlowSettings.h"
 #include "LongPressDetector.h"
+#include "Logging.h"
 #include "ModelDownloadCoordinator.h"
 #include "ModelSetupAdapter.h"
 #include "OnboardingDialog.h"
@@ -91,8 +93,7 @@ bool setDtkSingleInstance(const QString &key) {
 }
 
 void logDuplicateInstanceExit() {
-    qInfo("deepin-echoflow-ui is already running; exiting duplicate instance");
-    std::fprintf(stderr, "deepin-echoflow-ui is already running; exiting duplicate instance\n");
+    qCInfo(echoFlowUiLog) << "deepin-echoflow-ui is already running; exiting duplicate instance";
 }
 
 bool isUsableRuntimeDirectory(const std::string &path) {
@@ -146,6 +147,7 @@ QString defaultConfigPath() {
 bool sendControlCommand(const QString &controlPath, std::string_view command) {
     const QByteArray serverPath = controlPath.toLocal8Bit();
     if (serverPath.size() >= static_cast<int>(sizeof(sockaddr_un::sun_path))) {
+        qCWarning(echoFlowUiLog) << "Control command path exceeds UNIX socket limit";
         return false;
     }
 
@@ -154,11 +156,13 @@ bool sendControlCommand(const QString &controlPath, std::string_view command) {
                                    std::to_string(getpid()) + "-" +
                                    std::to_string(seq.fetch_add(1)) + ".sock";
     if (clientPath.size() >= sizeof(sockaddr_un::sun_path)) {
+        qCWarning(echoFlowUiLog) << "Control command client path exceeds UNIX socket limit";
         return false;
     }
 
     const int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (fd < 0) {
+        qCWarning(echoFlowUiLog) << "Cannot create control command socket:" << std::strerror(errno);
         return false;
     }
 
@@ -171,9 +175,18 @@ bool sendControlCommand(const QString &controlPath, std::string_view command) {
 
     unlink(clientPath.c_str());
     bool ok = bind(fd, reinterpret_cast<sockaddr *>(&client), sizeof(client)) == 0;
+    if (!ok) {
+        qCWarning(echoFlowUiLog) << "Cannot bind control command socket:" << std::strerror(errno);
+    }
     if (ok) {
         ok = sendto(fd, command.data(), command.size(), 0,
                     reinterpret_cast<sockaddr *>(&server), sizeof(server)) >= 0;
+        if (!ok) {
+            const auto separator = command.find(' ');
+            const std::string_view commandName = command.substr(0, separator);
+            qCWarning(echoFlowUiLog) << "Control command send failed:" << commandName
+                                     << std::strerror(errno);
+        }
     }
     close(fd);
     unlink(clientPath.c_str());
@@ -213,7 +226,7 @@ void updateLegacyUserAutostart() {
     QSaveFile replacement(path);
     if (!replacement.open(QIODevice::WriteOnly) ||
         replacement.write(updatedEntry) != updatedEntry.size() || !replacement.commit()) {
-        qWarning("failed to update the legacy EchoFlow autostart entry");
+        qCWarning(echoFlowUiLog) << "failed to update the legacy EchoFlow autostart entry";
     }
 #endif
 }
@@ -269,6 +282,7 @@ private:
 } // namespace
 
 int main(int argc, char **argv) {
+    UiLogManager logManager;
     previousMessageHandler = qInstallMessageHandler(echoflowMessageHandler);
 
     Dtk::Widget::DApplication app(argc, argv);
@@ -318,11 +332,12 @@ int main(int argc, char **argv) {
     const UiActivationServer::Result activationResult =
         activationHost.acquire(pendingActivation, &activationError);
     if (activationResult == UiActivationServer::Result::ActivatedExisting) {
+        qCDebug(echoFlowUiLog) << "Forwarded activation request to existing UI instance";
         return 0;
     }
     if (activationResult == UiActivationServer::Result::Failed) {
-        qCritical("failed to acquire deepin-echoflow UI activation endpoint %s: %s",
-                  qPrintable(defaultUiLockPath()), qPrintable(activationError));
+        qCCritical(echoFlowUiLog) << "failed to acquire deepin-echoflow UI activation endpoint"
+                                  << defaultUiLockPath() << ":" << activationError;
         return 1;
     }
 
@@ -348,7 +363,7 @@ int main(int argc, char **argv) {
         if (!file.open(QIODevice::WriteOnly)
             || !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
             || file.write(record) != record.size() || !file.commit()) {
-            qCritical("failed to publish the custom voice shortcut configuration");
+            qCCritical(echoFlowUiLog) << "failed to publish the custom voice shortcut configuration";
             return 1;
         }
     } else {
@@ -394,22 +409,22 @@ int main(int argc, char **argv) {
     }
     engine.load(QUrl(QStringLiteral("qrc:/qml/EchoFlowHint.qml")));
     if (engine.rootObjects().size() < 2) {
-        qCritical("failed to load EchoFlowHint.qml");
+        qCCritical(echoFlowUiLog) << "failed to load EchoFlowHint.qml";
         return 2;
     }
     engine.load(QUrl(QStringLiteral("qrc:/qml/SmartPolishPrompt.qml")));
     if (engine.rootObjects().size() < 3) {
-        qCritical("failed to load SmartPolishPrompt.qml");
+        qCCritical(echoFlowUiLog) << "failed to load SmartPolishPrompt.qml";
         return 2;
     }
     auto *smartPolishWindow = qobject_cast<QWindow *>(engine.rootObjects().at(2));
     if (!smartPolishWindow) {
-        qCritical("SmartPolishPrompt.qml did not create a window");
+        qCCritical(echoFlowUiLog) << "SmartPolishPrompt.qml did not create a window";
         return 2;
     }
     PromptWindowPlacement *promptPlacement = configurePromptWindow(smartPolishWindow);
     if (!promptPlacement) {
-        qCritical("failed to configure SmartPolishPrompt placement");
+        qCCritical(echoFlowUiLog) << "failed to configure SmartPolishPrompt placement";
         return 2;
     }
     // The hint pill floats above the caret line and must never swallow the
@@ -421,7 +436,7 @@ int main(int argc, char **argv) {
     UiSocketServer server(QString::fromStdString(defaultUiSocketPath()), &controller);
     QString error;
     if (!server.start(&error)) {
-        qCritical("%s", qPrintable(error));
+        qCCritical(echoFlowUiLog) << error;
         return 1;
     }
 
@@ -647,6 +662,12 @@ int main(int argc, char **argv) {
         settingsDialog = nullptr;
         delete onboardingDialog.data();
         onboardingDialog = nullptr;
+    });
+
+    qCInfo(echoFlowUiLog) << "UI host started; platform=" << QGuiApplication::platformName()
+                          << ", socket=" << defaultUiSocketPath();
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [] {
+        qCInfo(echoFlowUiLog) << "UI host shutting down";
     });
 
     uiReady = true;

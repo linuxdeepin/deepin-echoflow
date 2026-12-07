@@ -3,6 +3,9 @@
 
 #include "SetupCommandRunner.h"
 
+#include "Logging.h"
+
+#include <QDebug>
 #include <QProcess>
 #include <QTimer>
 
@@ -29,6 +32,7 @@ void QProcessSetupCommandRunner::run(const QString &id, const QString &program,
                                      const QStringList &arguments)
 {
     if (processes_.contains(id)) {
+        qCWarning(echoFlowUiLog) << "Rejecting duplicate setup command:" << id;
         emit finished(id, false,
                       QStringLiteral("Command id '%1' is already running").arg(id));
         return;
@@ -95,6 +99,7 @@ void QProcessSetupCommandRunner::run(const QString &id, const QString &program,
         finishProcess(id, process, false, detail);
     });
 
+    qCDebug(echoFlowUiLog) << "Starting setup command:" << id << program;
     process->start(program, arguments);
     deadline->start(timeoutMs_);
 }
@@ -109,6 +114,11 @@ void QProcessSetupCommandRunner::finishProcess(const QString &id,
     }
     command->deadline->stop();
     processes_.erase(command);
+    if (ok) {
+        qCDebug(echoFlowUiLog) << "Setup command completed:" << id;
+    } else {
+        qCWarning(echoFlowUiLog) << "Setup command failed:" << id << error;
+    }
     emit finished(id, ok, error);
     process->deleteLater();
 }

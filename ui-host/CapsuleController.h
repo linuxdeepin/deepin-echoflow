@@ -117,6 +117,7 @@ private:
 
     SendCommand sendCommand_;
     Phase phase_ = Phase::Idle;
+    Phase loggedPhase_ = Phase::Idle;
     QTimer noticeTimer_;
     QString message_;
     QString queuedTimeoutNotice_;

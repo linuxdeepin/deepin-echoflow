@@ -4,10 +4,38 @@
 #include "OnboardingSetupController.h"
 
 #include "OnboardingState.h"
+#include "Logging.h"
 
 #include <algorithm>
 #include <QCoreApplication>
+#include <QDebug>
 #include <QDir>
+
+namespace {
+
+QString setupItemName(SetupItem item)
+{
+    switch (item) {
+    case SetupItem::Model: return QStringLiteral("model");
+    case SetupItem::UiAutostart: return QStringLiteral("ui_autostart");
+    case SetupItem::Service: return QStringLiteral("service");
+    case SetupItem::Fcitx: return QStringLiteral("fcitx");
+    }
+    return QStringLiteral("unknown");
+}
+
+QString setupStateName(SetupItemState state)
+{
+    switch (state) {
+    case SetupItemState::Pending: return QStringLiteral("pending");
+    case SetupItemState::Running: return QStringLiteral("running");
+    case SetupItemState::Succeeded: return QStringLiteral("succeeded");
+    case SetupItemState::Failed: return QStringLiteral("failed");
+    }
+    return QStringLiteral("unknown");
+}
+
+} // namespace
 
 OnboardingSetupController::OnboardingSetupController(ModelSetupSource *model,
                                                      SetupCommandRunner *runner,
@@ -101,6 +129,7 @@ QString OnboardingSetupController::aggregateError() const
 void OnboardingSetupController::start()
 {
     if (complete_) {
+        qCDebug(echoFlowUiLog) << "Ignoring onboarding start; setup is already complete";
         return;
     }
     const bool wasStarted = started_;
@@ -122,6 +151,7 @@ void OnboardingSetupController::start()
 
 void OnboardingSetupController::launchPendingSetup()
 {
+    qCInfo(echoFlowUiLog) << "Starting onboarding setup";
     startRequested_ = false;
 
     for (SetupItem item : {SetupItem::Model, SetupItem::UiAutostart,
@@ -249,8 +279,12 @@ void OnboardingSetupController::setItemState(SetupItem item,
     if (itemStates_[index] == state && itemErrors_[index] == error) {
         return;
     }
+    const SetupItemState previousState = itemStates_[index];
     itemStates_[index] = state;
     itemErrors_[index] = error;
+    qCDebug(echoFlowUiLog) << "Onboarding step state:" << setupItemName(item)
+                           << setupStateName(previousState) << "->" << setupStateName(state)
+                           << (error.isEmpty() ? QString() : QStringLiteral("; error: ") + error);
     emit itemStateChanged(item, state, error);
     if (wasRunning != isRunning()) {
         emit runningChanged(isRunning());
@@ -327,10 +361,12 @@ void OnboardingSetupController::checkForCompletion()
             ? QStringLiteral("Failed to save onboarding completion")
             : error;
         emit aggregateErrorChanged(aggregateError_);
+        qCCritical(echoFlowUiLog) << "Failed to persist onboarding completion:" << aggregateError_;
         emit setupFailed(aggregateError_);
         return;
     }
     complete_ = true;
+    qCInfo(echoFlowUiLog) << "Onboarding setup completed";
     emit setupComplete();
     if (finishRequested_) {
         finishRequested_ = false;

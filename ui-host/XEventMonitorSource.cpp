@@ -4,6 +4,7 @@
 #include "XEventMonitorSource.h"
 
 #include "ScreenGeometry.h"
+#include "Logging.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -154,7 +155,7 @@ bool XEventMonitorSource::start() {
             return true;
         }
     }
-    qWarning("deepin-echoflow long-press: XEventMonitor service is unavailable");
+    qCWarning(echoFlowUiLog) << "long-press: XEventMonitor service is unavailable";
     return false;
 }
 
@@ -171,8 +172,8 @@ bool XEventMonitorSource::registerWith(const Endpoint &endpoint) {
         service, path, interface, QStringLiteral("RegisterFullScreen"));
     const QDBusReply<QString> reply = bus.call(call, QDBus::Block, 2000);
     if (!reply.isValid() || reply.value().isEmpty()) {
-        qWarning("deepin-echoflow long-press: RegisterFullScreen failed on %s: %s",
-                 endpoint.service, qPrintable(reply.error().message()));
+        qCDebug(echoFlowUiLog) << "long-press: RegisterFullScreen failed on"
+                                  << endpoint.service << ":" << reply.error().message();
         return false;
     }
 
@@ -183,13 +184,13 @@ bool XEventMonitorSource::registerWith(const Endpoint &endpoint) {
         service, path, interface, QStringLiteral("ButtonRelease"), this,
         SLOT(handleButtonRelease(int,int,int,QString)));
     if (!pressConnected || !releaseConnected) {
-        qWarning("deepin-echoflow long-press: cannot subscribe to %s button signals",
-                 endpoint.service);
+        qCDebug(echoFlowUiLog) << "long-press: cannot subscribe to"
+                                  << endpoint.service << "button signals";
         return false;
     }
 
     setRegistration(&endpoint, reply.value());
-    qInfo("deepin-echoflow long-press: listening for buttons via %s", endpoint.service);
+    qCInfo(echoFlowUiLog) << "long-press: listening for buttons via" << endpoint.service;
     return true;
 }
 

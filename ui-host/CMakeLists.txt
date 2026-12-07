@@ -24,6 +24,7 @@ endif()
 
 add_executable(deepin-echoflow-ui
     main.cpp
+    Logging.cpp
     CapsuleWindowPolicy.cpp
     CapsuleController.cpp
     UiSocketServer.cpp
@@ -137,3 +138,14 @@ endforeach()
 install(TARGETS deepin-echoflow-ui RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/icons/deepin-echoflow.svg"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
+
+set(ECHOFLOW_DCONFIG_APPID org.deepin.echoflow)
+set(ECHOFLOW_DCONFIG_META
+    "${CMAKE_CURRENT_SOURCE_DIR}/dsg/configs/org.deepin.echoflow/org.deepin.echoflow.json")
+find_package(Dtk6DConfig QUIET)
+if(Dtk6DConfig_FOUND AND COMMAND dtk_add_config_meta_files)
+    dtk_add_config_meta_files(APPID ${ECHOFLOW_DCONFIG_APPID} FILES ${ECHOFLOW_DCONFIG_META})
+else()
+    install(FILES ${ECHOFLOW_DCONFIG_META}
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/dsg/configs/${ECHOFLOW_DCONFIG_APPID}")
+endif()
