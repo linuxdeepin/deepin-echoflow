@@ -200,6 +200,8 @@ assert_contains "$ROOT/service/CrispLiveVoicePipeline.cpp" "cleanupAfterFinish()
 # The capsule renders explicit controller phases and keeps the idle action
 # available without bringing back focus-tracking fade timers.
 assert_contains "$ROOT/qml/EchoFlowTooltip.qml" 'property string phase: "idle"' "capsule defaults to the idle phase"
+assert_contains "$ROOT/qml/EchoFlowTooltip.qml" 'palette.foreground: statusTint' "error status icons use the red design tint"
+assert_absent "$ROOT/qml/EchoFlowTooltip.qml" 'root.phase === "microphone_busy" || root.phase === "no_speech"' "status text is not red-tinted for error states"
 assert_contains "$ROOT/qml/EchoFlowTooltip.qml" "function onCapsuleChanged(visibility, newPhase, msg, hasPosition, moveX, moveY)" "capsule consumes explicit controller phases"
 assert_contains "$ROOT/ui-host/main.cpp" "configureCapsuleWindow(capsuleWindow, controller)" "capsule gets a platform-specific window policy"
 assert_contains "$ROOT/ui-host/CapsuleWindowPolicy.cpp" 'platformName().startsWith(QStringLiteral("wayland"))' "capsule policy leaves X11 window flags unchanged"
