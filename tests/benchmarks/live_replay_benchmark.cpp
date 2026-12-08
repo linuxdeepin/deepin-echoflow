@@ -95,7 +95,8 @@ int main(int argc, char** argv)
             const auto stop = Clock::now();
             auto transcript = pipeline.finish();
             const auto done = Clock::now();
-            if (cfg.stripTrailingPunctuation) transcript = echoflow::stripPunctuation(transcript);
+            transcript = echoflow::formatTranscript(transcript, cfg.punctuationMode,
+                                                     cfg.englishNumberSpacing, true, cfg.language.value_or(""));
             const auto first = Clock::time_point(Clock::duration(firstPreview.load()));
             const QJsonValue preview = first >= start && first < stop
                 ? QJsonValue(milliseconds(first - start)) : QJsonValue(QJsonValue::Null);

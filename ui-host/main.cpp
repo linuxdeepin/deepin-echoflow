@@ -571,12 +571,28 @@ int main(int argc, char **argv) {
             settingsChanged = false;
             settingsDialog = new echoflow::SettingsDialog(settings, controlPath);
             QObject::connect(settings, &Dtk::Core::DSettings::valueChanged,
-                             settingsDialog, [&settingsChanged](const QString &key) {
-                                 if (key != QLatin1String(echoflow::kKeyboardHoldKey)
-                                     && key != QLatin1String(echoflow::kKeyboardHandsFreeKey)) {
-                                     settingsChanged = true;
-                                 }
-                             });
+                             settingsDialog,
+                             [settings, &settingsChanged, controlPath, &shuttingDown](
+                                 const QString &key) {
+                if (key == QLatin1String(echoflow::kKeyboardHoldKey)
+                    || key == QLatin1String(echoflow::kKeyboardHandsFreeKey)) {
+                    return;
+                }
+
+                settingsChanged = true;
+                const bool textFormattingChanged =
+                    key == QStringLiteral("other.output.punctuation_mode")
+                    || key == QStringLiteral("other.output.english_number_spacing");
+                if (textFormattingChanged && !shuttingDown) {
+                    // Persist and ask the socket-activated service to reload
+                    // immediately; the current utterance finishes with its
+                    // existing settings, while the next one uses the new values.
+                    echoflow::EchoFlowSettings::instance()->sync();
+                    if (sendControlCommand(controlPath, "RELOAD_SETTINGS")) {
+                        settingsChanged = false;
+                    }
+                }
+            });
             settingsDialog->setAttribute(Qt::WA_DeleteOnClose);
             QObject::connect(settingsDialog, &echoflow::SettingsDialog::usageGuideRequested,
                              guideAction, &QAction::trigger);

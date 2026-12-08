@@ -4,48 +4,50 @@
 <context>
     <name>CapsuleController</name>
     <message>
-        <location filename="../CapsuleController.cpp" line="134"/>
-        <location filename="../CapsuleController.cpp" line="216"/>
+        <location filename="../CapsuleController.cpp" line="148"/>
+        <location filename="../CapsuleController.cpp" line="245"/>
         <source>Cancelling</source>
         <translation>正在取消</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="187"/>
+        <location filename="../CapsuleController.cpp" line="215"/>
         <source>Listening</source>
         <translation>正在聆听</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="191"/>
+        <location filename="../CapsuleController.cpp" line="219"/>
         <source>Recognition in progress...</source>
         <translation>识别优化中…</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="195"/>
+        <location filename="../CapsuleController.cpp" line="223"/>
         <source>Recognizing and polishing...</source>
         <translation>识别优化中…</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="198"/>
+        <location filename="../CapsuleController.cpp" line="226"/>
         <source>Microphone is in use</source>
         <translation>麦克风被占用</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="201"/>
+        <location filename="../CapsuleController.cpp" line="229"/>
         <source>Activate an input field</source>
         <translation>请在输入框触发</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="205"/>
+        <location filename="../CapsuleController.cpp" line="233"/>
         <source>No speech detected</source>
         <translation>未识别到语音</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="212"/>
+        <location filename="../CapsuleController.cpp" line="54"/>
+        <location filename="../CapsuleController.cpp" line="240"/>
         <source>Polishing timed out</source>
         <translation>润色超时</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="209"/>
+        <location filename="../CapsuleController.cpp" line="59"/>
+        <location filename="../CapsuleController.cpp" line="237"/>
         <source>Recording timed out</source>
         <translation>录音超时</translation>
     </message>
@@ -54,12 +56,12 @@
         <translation type="vanished">正在转写</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="442"/>
+        <location filename="../CapsuleController.cpp" line="471"/>
         <source>Hold the left mouse button or right Ctrl to talk</source>
         <translation>长按鼠标或右 Ctrl 说话</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="443"/>
+        <location filename="../CapsuleController.cpp" line="472"/>
         <source>Hold right Ctrl to talk</source>
         <translation>按住右 Ctrl 说话</translation>
     </message>
@@ -287,38 +289,38 @@
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../main.cpp" line="359"/>
+        <location filename="../main.cpp" line="374"/>
         <source>Failed to load the settings schema.</source>
         <translation>无法加载设置 schema。</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="495"/>
+        <location filename="../main.cpp" line="510"/>
         <source>Press %1 to start speaking</source>
         <translation>点按 %1 开始说话</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="498"/>
+        <location filename="../main.cpp" line="513"/>
         <source>Hold %1 to talk</source>
         <translation>按住 %1 说话</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="501"/>
+        <location filename="../main.cpp" line="516"/>
         <source>Hold the left mouse button to talk</source>
         <translation>按住鼠标左键说话</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="518"/>
+        <location filename="../main.cpp" line="533"/>
         <location filename="../SettingsTranslation.cpp" line="18"/>
         <source>Usage Guide</source>
         <translation>使用引导</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="519"/>
+        <location filename="../main.cpp" line="534"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="521"/>
+        <location filename="../main.cpp" line="536"/>
         <source>Quit</source>
         <translation>退出</translation>
     </message>
@@ -395,166 +397,211 @@
     </message>
     <message>
         <location filename="../SettingsTranslation.cpp" line="25"/>
+        <source>Other Settings</source>
+        <translation>其他设置</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="26"/>
+        <source>Text Formatting</source>
+        <translation>文本格式</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="27"/>
+        <source>Punctuation Display</source>
+        <translation>标点符号展示</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="28"/>
+        <source>English and Number Spacing</source>
+        <translation>数字、英文前后空格</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="29"/>
+        <source>No spaces</source>
+        <translation>前后无空格</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="30"/>
+        <source>Add spaces around English and numbers</source>
+        <translation>前后显示空格</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="31"/>
+        <source>Keep all punctuation</source>
+        <translation>保留所有标点</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="32"/>
+        <source>Replace punctuation with spaces</source>
+        <translation>空格代替标点</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="33"/>
+        <source>No sentence-final period</source>
+        <translation>句末不加句号</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="34"/>
         <source>Enable streaming transcription</source>
         <translation>启用流式输入</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="26"/>
+        <location filename="../SettingsTranslation.cpp" line="35"/>
         <source>Reduce microphone noise</source>
         <translation>降低麦克风噪声</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="27"/>
+        <location filename="../SettingsTranslation.cpp" line="36"/>
         <source>Transcription update interval (ms)</source>
         <translation>转写更新间隔（毫秒）</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="28"/>
+        <location filename="../SettingsTranslation.cpp" line="37"/>
         <source>Polish Model</source>
         <translation>润色模型</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="29"/>
+        <location filename="../SettingsTranslation.cpp" line="38"/>
         <source>Refine recognition results with a local language model before committing (removes filler words and self-corrections, adds punctuation)</source>
         <translation>上屏前用本地大模型整理识别结果（去口头禅、改口、补标点）</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="32"/>
+        <location filename="../SettingsTranslation.cpp" line="41"/>
         <source>Recording</source>
         <translation>录音</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="33"/>
+        <location filename="../SettingsTranslation.cpp" line="42"/>
         <source>Microphone</source>
         <translation>麦克风输入</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="34"/>
+        <location filename="../SettingsTranslation.cpp" line="43"/>
         <source>Minimum recording time (s)</source>
         <translation>最短录音时间（秒）</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="35"/>
+        <location filename="../SettingsTranslation.cpp" line="44"/>
         <source>Sample rate (Hz)</source>
         <translation>采样率（Hz）</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="36"/>
+        <location filename="../SettingsTranslation.cpp" line="45"/>
         <source>Channels</source>
         <translation>声道数</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="37"/>
+        <location filename="../SettingsTranslation.cpp" line="46"/>
         <source>Sample format</source>
         <translation>采样格式</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="38"/>
+        <location filename="../SettingsTranslation.cpp" line="47"/>
         <source>Interaction</source>
         <translation>交互</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="39"/>
+        <location filename="../SettingsTranslation.cpp" line="48"/>
         <source>Hold-to-talk shortcut</source>
         <translation>长按说话快捷键</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="40"/>
+        <location filename="../SettingsTranslation.cpp" line="49"/>
         <source>Hands-free shortcut</source>
         <translation>免提快捷键</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="41"/>
+        <location filename="../SettingsTranslation.cpp" line="50"/>
         <source>Press and hold the left mouse button in a text field to talk</source>
         <translation>在输入框中长按鼠标左键说话</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="42"/>
+        <location filename="../SettingsTranslation.cpp" line="51"/>
         <source>Show a voice hint when a text field gains focus</source>
         <translation>输入框获得焦点时显示语音提示</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="43"/>
+        <location filename="../SettingsTranslation.cpp" line="52"/>
         <source>Advanced Settings</source>
         <translation>高级设置</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="44"/>
+        <location filename="../SettingsTranslation.cpp" line="53"/>
         <source>Runtime</source>
         <translation>运行环境</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="45"/>
+        <location filename="../SettingsTranslation.cpp" line="54"/>
         <source>Recognition timeout (s)</source>
         <translation>识别超时（秒）</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="46"/>
+        <location filename="../SettingsTranslation.cpp" line="55"/>
         <source>Storage</source>
         <translation>存储</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="47"/>
+        <location filename="../SettingsTranslation.cpp" line="56"/>
         <source>Recordings directory</source>
         <translation>录音保存目录</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="48"/>
+        <location filename="../SettingsTranslation.cpp" line="57"/>
         <source>Save streaming debug recordings</source>
         <translation>保存流式录音调试文件</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="50"/>
+        <location filename="../SettingsTranslation.cpp" line="59"/>
         <source>System default</source>
         <translation>系统默认</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="51"/>
+        <location filename="../SettingsTranslation.cpp" line="60"/>
         <source>English</source>
         <translation>英语</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="52"/>
+        <location filename="../SettingsTranslation.cpp" line="61"/>
         <source>Chinese</source>
         <translation>中文</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="53"/>
+        <location filename="../SettingsTranslation.cpp" line="62"/>
         <source>Spanish</source>
         <translation>西班牙语</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="54"/>
+        <location filename="../SettingsTranslation.cpp" line="63"/>
         <source>Portuguese</source>
         <translation>葡萄牙语</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="55"/>
+        <location filename="../SettingsTranslation.cpp" line="64"/>
         <source>French</source>
         <translation>法语</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="56"/>
+        <location filename="../SettingsTranslation.cpp" line="65"/>
         <source>Italian</source>
         <translation>意大利语</translation>
     </message>
     <message>
-        <location filename="../EchoFlowSettings.cpp" line="223"/>
+        <location filename="../EchoFlowSettings.cpp" line="241"/>
         <source>Right Ctrl</source>
         <translation>右 Ctrl</translation>
     </message>
     <message>
-        <location filename="../EchoFlowSettings.cpp" line="224"/>
+        <location filename="../EchoFlowSettings.cpp" line="242"/>
         <source>Right Alt</source>
         <translation>右 Alt</translation>
     </message>
     <message>
-        <location filename="../EchoFlowSettings.cpp" line="225"/>
+        <location filename="../EchoFlowSettings.cpp" line="243"/>
         <source>Right Alt + Right Ctrl</source>
         <translation>右 Alt + 右 Ctrl</translation>
     </message>
     <message>
-        <location filename="../EchoFlowSettings.cpp" line="226"/>
+        <location filename="../EchoFlowSettings.cpp" line="244"/>
         <source>None</source>
         <translation>无</translation>
     </message>
@@ -590,9 +637,34 @@
 <context>
     <name>echoflow::EchoFlowSettings</name>
     <message>
-        <location filename="../EchoFlowSettings.cpp" line="273"/>
+        <location filename="../EchoFlowSettings.cpp" line="291"/>
         <source>System default</source>
         <translation>系统默认</translation>
+    </message>
+    <message>
+        <location filename="../EchoFlowSettings.cpp" line="298"/>
+        <source>Keep all punctuation</source>
+        <translation>保留所有标点</translation>
+    </message>
+    <message>
+        <location filename="../EchoFlowSettings.cpp" line="298"/>
+        <source>Replace punctuation with spaces</source>
+        <translation>空格代替标点</translation>
+    </message>
+    <message>
+        <location filename="../EchoFlowSettings.cpp" line="299"/>
+        <source>No sentence-final period</source>
+        <translation>句末不加句号</translation>
+    </message>
+    <message>
+        <location filename="../EchoFlowSettings.cpp" line="302"/>
+        <source>No spaces</source>
+        <translation>前后无空格</translation>
+    </message>
+    <message>
+        <location filename="../EchoFlowSettings.cpp" line="302"/>
+        <source>Add spaces around English and numbers</source>
+        <translation>前后显示空格</translation>
     </message>
 </context>
 <context>

@@ -4,48 +4,50 @@
 <context>
     <name>CapsuleController</name>
     <message>
-        <location filename="../CapsuleController.cpp" line="134"/>
-        <location filename="../CapsuleController.cpp" line="216"/>
+        <location filename="../CapsuleController.cpp" line="148"/>
+        <location filename="../CapsuleController.cpp" line="245"/>
         <source>Cancelling</source>
         <translation>Annullamento</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="187"/>
+        <location filename="../CapsuleController.cpp" line="215"/>
         <source>Listening</source>
         <translation>In ascolto</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="191"/>
+        <location filename="../CapsuleController.cpp" line="219"/>
         <source>Recognition in progress...</source>
         <translation>Riconoscimento in corso...</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="195"/>
+        <location filename="../CapsuleController.cpp" line="223"/>
         <source>Recognizing and polishing...</source>
         <translation>Riconoscimento e revisione...</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="198"/>
+        <location filename="../CapsuleController.cpp" line="226"/>
         <source>Microphone is in use</source>
         <translation>Il microfono è occupato</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="201"/>
+        <location filename="../CapsuleController.cpp" line="229"/>
         <source>Activate an input field</source>
         <translation>Attiva un campo di testo</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="205"/>
+        <location filename="../CapsuleController.cpp" line="233"/>
         <source>No speech detected</source>
         <translation>Nessuna voce rilevata</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="212"/>
+        <location filename="../CapsuleController.cpp" line="54"/>
+        <location filename="../CapsuleController.cpp" line="240"/>
         <source>Polishing timed out</source>
         <translation>Tempo di revisione scaduto</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="209"/>
+        <location filename="../CapsuleController.cpp" line="59"/>
+        <location filename="../CapsuleController.cpp" line="237"/>
         <source>Recording timed out</source>
         <translation>Tempo di registrazione scaduto</translation>
     </message>
@@ -54,12 +56,12 @@
         <translation type="vanished">Trascrizione</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="442"/>
+        <location filename="../CapsuleController.cpp" line="471"/>
         <source>Hold the left mouse button or right Ctrl to talk</source>
         <translation>Tieni premuto il pulsante sinistro del mouse o Ctrl destro per parlare</translation>
     </message>
     <message>
-        <location filename="../CapsuleController.cpp" line="443"/>
+        <location filename="../CapsuleController.cpp" line="472"/>
         <source>Hold right Ctrl to talk</source>
         <translation>Tieni premuto Ctrl destro per parlare</translation>
     </message>
@@ -287,38 +289,38 @@
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../main.cpp" line="359"/>
+        <location filename="../main.cpp" line="374"/>
         <source>Failed to load the settings schema.</source>
         <translation>Impossibile caricare lo schema delle impostazioni.</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="495"/>
+        <location filename="../main.cpp" line="510"/>
         <source>Press %1 to start speaking</source>
         <translation>Premi %1 per iniziare a parlare</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="498"/>
+        <location filename="../main.cpp" line="513"/>
         <source>Hold %1 to talk</source>
         <translation>Tieni premuto %1 per parlare</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="501"/>
+        <location filename="../main.cpp" line="516"/>
         <source>Hold the left mouse button to talk</source>
         <translation>Tieni premuto il pulsante sinistro del mouse per parlare</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="518"/>
+        <location filename="../main.cpp" line="533"/>
         <location filename="../SettingsTranslation.cpp" line="18"/>
         <source>Usage Guide</source>
         <translation>Guida all’uso</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="519"/>
+        <location filename="../main.cpp" line="534"/>
         <source>Settings</source>
         <translation>Impostazioni</translation>
     </message>
     <message>
-        <location filename="../main.cpp" line="521"/>
+        <location filename="../main.cpp" line="536"/>
         <source>Quit</source>
         <translation>Esci</translation>
     </message>
@@ -395,166 +397,211 @@
     </message>
     <message>
         <location filename="../SettingsTranslation.cpp" line="25"/>
+        <source>Other Settings</source>
+        <translation>Altre impostazioni</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="26"/>
+        <source>Text Formatting</source>
+        <translation>Formattazione del testo</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="27"/>
+        <source>Punctuation Display</source>
+        <translation>Visualizzazione della punteggiatura</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="28"/>
+        <source>English and Number Spacing</source>
+        <translation>Spaziatura di inglese e numeri</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="29"/>
+        <source>No spaces</source>
+        <translation>Nessuno spazio</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="30"/>
+        <source>Add spaces around English and numbers</source>
+        <translation>Aggiungi spazi intorno a inglese e numeri</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="31"/>
+        <source>Keep all punctuation</source>
+        <translation>Mantieni tutta la punteggiatura</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="32"/>
+        <source>Replace punctuation with spaces</source>
+        <translation>Sostituisci la punteggiatura con spazi</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="33"/>
+        <source>No sentence-final period</source>
+        <translation>Nessun punto finale</translation>
+    </message>
+    <message>
+        <location filename="../SettingsTranslation.cpp" line="34"/>
         <source>Enable streaming transcription</source>
         <translation>Abilita trascrizione in streaming</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="26"/>
+        <location filename="../SettingsTranslation.cpp" line="35"/>
         <source>Reduce microphone noise</source>
         <translation>Riduci il rumore del microfono</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="27"/>
+        <location filename="../SettingsTranslation.cpp" line="36"/>
         <source>Transcription update interval (ms)</source>
         <translation>Intervallo di aggiornamento della trascrizione (ms)</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="28"/>
+        <location filename="../SettingsTranslation.cpp" line="37"/>
         <source>Polish Model</source>
         <translation>Modello di rifinitura</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="29"/>
+        <location filename="../SettingsTranslation.cpp" line="38"/>
         <source>Refine recognition results with a local language model before committing (removes filler words and self-corrections, adds punctuation)</source>
         <translation>Rifinisce i risultati del riconoscimento con un modello linguistico locale prima dell’inserimento (rimuove intercalari e autocorrezioni, aggiunge la punteggiatura)</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="32"/>
+        <location filename="../SettingsTranslation.cpp" line="41"/>
         <source>Recording</source>
         <translation>Registrazione</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="33"/>
+        <location filename="../SettingsTranslation.cpp" line="42"/>
         <source>Microphone</source>
         <translation>Microfono</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="34"/>
+        <location filename="../SettingsTranslation.cpp" line="43"/>
         <source>Minimum recording time (s)</source>
         <translation>Durata minima di registrazione (s)</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="35"/>
+        <location filename="../SettingsTranslation.cpp" line="44"/>
         <source>Sample rate (Hz)</source>
         <translation>Frequenza di campionamento (Hz)</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="36"/>
+        <location filename="../SettingsTranslation.cpp" line="45"/>
         <source>Channels</source>
         <translation>Canali</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="37"/>
+        <location filename="../SettingsTranslation.cpp" line="46"/>
         <source>Sample format</source>
         <translation>Formato di campionamento</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="38"/>
+        <location filename="../SettingsTranslation.cpp" line="47"/>
         <source>Interaction</source>
         <translation>Interazione</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="39"/>
+        <location filename="../SettingsTranslation.cpp" line="48"/>
         <source>Hold-to-talk shortcut</source>
         <translation>Scorciatoia per parlare tenendo premuto</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="40"/>
+        <location filename="../SettingsTranslation.cpp" line="49"/>
         <source>Hands-free shortcut</source>
         <translation>Scorciatoia vivavoce</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="41"/>
+        <location filename="../SettingsTranslation.cpp" line="50"/>
         <source>Press and hold the left mouse button in a text field to talk</source>
         <translation>Tieni premuto il pulsante sinistro del mouse in un campo di testo per parlare</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="42"/>
+        <location filename="../SettingsTranslation.cpp" line="51"/>
         <source>Show a voice hint when a text field gains focus</source>
         <translation>Mostra un suggerimento vocale quando un campo di testo riceve il focus</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="43"/>
+        <location filename="../SettingsTranslation.cpp" line="52"/>
         <source>Advanced Settings</source>
         <translation>Impostazioni avanzate</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="44"/>
+        <location filename="../SettingsTranslation.cpp" line="53"/>
         <source>Runtime</source>
         <translation>Ambiente di esecuzione</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="45"/>
+        <location filename="../SettingsTranslation.cpp" line="54"/>
         <source>Recognition timeout (s)</source>
         <translation>Timeout del riconoscimento (s)</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="46"/>
+        <location filename="../SettingsTranslation.cpp" line="55"/>
         <source>Storage</source>
         <translation>Archiviazione</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="47"/>
+        <location filename="../SettingsTranslation.cpp" line="56"/>
         <source>Recordings directory</source>
         <translation>Cartella delle registrazioni</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="48"/>
+        <location filename="../SettingsTranslation.cpp" line="57"/>
         <source>Save streaming debug recordings</source>
         <translation>Salva le registrazioni di debug in streaming</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="50"/>
+        <location filename="../SettingsTranslation.cpp" line="59"/>
         <source>System default</source>
         <translation>Predefinito di sistema</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="51"/>
+        <location filename="../SettingsTranslation.cpp" line="60"/>
         <source>English</source>
         <translation>Inglese</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="52"/>
+        <location filename="../SettingsTranslation.cpp" line="61"/>
         <source>Chinese</source>
         <translation>Cinese</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="53"/>
+        <location filename="../SettingsTranslation.cpp" line="62"/>
         <source>Spanish</source>
         <translation>Spagnolo</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="54"/>
+        <location filename="../SettingsTranslation.cpp" line="63"/>
         <source>Portuguese</source>
         <translation>Portoghese</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="55"/>
+        <location filename="../SettingsTranslation.cpp" line="64"/>
         <source>French</source>
         <translation>Francese</translation>
     </message>
     <message>
-        <location filename="../SettingsTranslation.cpp" line="56"/>
+        <location filename="../SettingsTranslation.cpp" line="65"/>
         <source>Italian</source>
         <translation>Italiano</translation>
     </message>
     <message>
-        <location filename="../EchoFlowSettings.cpp" line="223"/>
+        <location filename="../EchoFlowSettings.cpp" line="241"/>
         <source>Right Ctrl</source>
         <translation>Ctrl destro</translation>
     </message>
     <message>
-        <location filename="../EchoFlowSettings.cpp" line="224"/>
+        <location filename="../EchoFlowSettings.cpp" line="242"/>
         <source>Right Alt</source>
         <translation>Alt destro</translation>
     </message>
     <message>
-        <location filename="../EchoFlowSettings.cpp" line="225"/>
+        <location filename="../EchoFlowSettings.cpp" line="243"/>
         <source>Right Alt + Right Ctrl</source>
         <translation>Alt destro + Ctrl destro</translation>
     </message>
     <message>
-        <location filename="../EchoFlowSettings.cpp" line="226"/>
+        <location filename="../EchoFlowSettings.cpp" line="244"/>
         <source>None</source>
         <translation>Nessuna</translation>
     </message>
@@ -590,9 +637,34 @@
 <context>
     <name>echoflow::EchoFlowSettings</name>
     <message>
-        <location filename="../EchoFlowSettings.cpp" line="273"/>
+        <location filename="../EchoFlowSettings.cpp" line="291"/>
         <source>System default</source>
         <translation>Predefinito di sistema</translation>
+    </message>
+    <message>
+        <location filename="../EchoFlowSettings.cpp" line="298"/>
+        <source>Keep all punctuation</source>
+        <translation>Mantieni tutta la punteggiatura</translation>
+    </message>
+    <message>
+        <location filename="../EchoFlowSettings.cpp" line="298"/>
+        <source>Replace punctuation with spaces</source>
+        <translation>Sostituisci la punteggiatura con spazi</translation>
+    </message>
+    <message>
+        <location filename="../EchoFlowSettings.cpp" line="299"/>
+        <source>No sentence-final period</source>
+        <translation>Nessun punto finale</translation>
+    </message>
+    <message>
+        <location filename="../EchoFlowSettings.cpp" line="302"/>
+        <source>No spaces</source>
+        <translation>Nessuno spazio</translation>
+    </message>
+    <message>
+        <location filename="../EchoFlowSettings.cpp" line="302"/>
+        <source>Add spaces around English and numbers</source>
+        <translation>Aggiungi spazi intorno a inglese e numeri</translation>
     </message>
 </context>
 <context>

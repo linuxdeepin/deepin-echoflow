@@ -102,6 +102,9 @@ VoiceSession::VoiceSession(Config cfg, ILiveVoicePipeline& livePipeline,
     startDurationMonitor();
     partialCallbackState_->ui = &ui_;
     partialCallbackState_->committer = &committer_;
+    partialCallbackState_->punctuationMode = cfg_.punctuationMode;
+    partialCallbackState_->englishNumberSpacing = cfg_.englishNumberSpacing;
+    partialCallbackState_->language = cfg_.language.value_or("");
     livePipeline_->setPartialTextCallback(
         [state = partialCallbackState_](const std::string& text) {
             {
@@ -234,7 +237,8 @@ void VoiceSession::publishPartial(const std::shared_ptr<PartialCallbackState>& s
         if (!state->confirmedRaw.empty() && text.rfind(state->confirmedRaw, 0) == 0) {
             text = state->polishedConfirmed + text.substr(state->confirmedRaw.size());
         }
-        return text;
+        return formatTranscript(text, state->punctuationMode,
+                                state->englishNumberSpacing, false, state->language);
     };
     IUiNotifier* notifier = nullptr;
     ICommitter* committer = nullptr;
@@ -750,9 +754,9 @@ void VoiceSession::finalize(std::uint64_t generation)
         text = polishText(text, &polishTimedOut);
     }
     setPartialTextAccepting(false);
-    if (cfg_.stripTrailingPunctuation) {
-        text = stripPunctuation(text);
-    }
+    text = formatTranscript(text, cfg_.punctuationMode,
+                            cfg_.englishNumberSpacing, true,
+                            cfg_.language.value_or(""));
     if (cfg_.logTranscripts) {
         log("commit text: " + text);
     }
