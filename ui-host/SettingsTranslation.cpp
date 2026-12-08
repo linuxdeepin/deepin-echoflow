@@ -22,6 +22,15 @@ void generateSettingsTranslate() {
     use(QObject::tr("Download Mirror"));
     use(QObject::tr("Recognition Options"));
     use(QObject::tr("Recognition Language"));
+    use(QObject::tr("Other Settings"));
+    use(QObject::tr("Text Formatting"));
+    use(QObject::tr("Punctuation Display"));
+    use(QObject::tr("English and Number Spacing"));
+    use(QObject::tr("No spaces"));
+    use(QObject::tr("Add spaces around English and numbers"));
+    use(QObject::tr("Keep all punctuation"));
+    use(QObject::tr("Replace punctuation with spaces"));
+    use(QObject::tr("No sentence-final period"));
     use(QObject::tr("Enable streaming transcription"));
     use(QObject::tr("Reduce microphone noise"));
     use(QObject::tr("Transcription update interval (ms)"));

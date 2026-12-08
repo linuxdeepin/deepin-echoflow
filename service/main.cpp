@@ -56,6 +56,8 @@ void printDefaultConfig()
                 "  \"format\": \"%s\",\n"
                 "  \"source\": \"%s\",\n"
                  "  \"stream_transcription\": %s,\n"
+                 "  \"punctuation_mode\": \"%s\",\n"
+                 "  \"english_number_spacing\": %s,\n"
                  "  \"noise_suppression\": %s,\n"
                  "  \"stream_step_ms\": %d,\n"
                  "  \"save_live_debug_audio\": %s,\n"
@@ -82,6 +84,10 @@ void printDefaultConfig()
                  cfg.pwRecord.rate, cfg.pwRecord.channels, cfg.pwRecord.format.c_str(),
                  cfg.pwRecord.source.c_str(),
                  cfg.streamTranscription ? "true" : "false",
+                 cfg.punctuationMode == echoflow::PunctuationMode::KeepAll ? "keep"
+                     : cfg.punctuationMode == echoflow::PunctuationMode::ReplaceWithSpace
+                           ? "replace_with_space" : "no_trailing_period",
+                 cfg.englishNumberSpacing ? "true" : "false",
                  cfg.noiseSuppression ? "true" : "false",
                  cfg.streamStepMs,
                  cfg.saveLiveDebugAudio ? "true" : "false",
@@ -236,9 +242,8 @@ int main(int argc, char** argv)
         const auto started = std::chrono::steady_clock::now();
         echoflow::CrispAsrEngine asr(cfg);
         std::string text = polishOrRaw(polisher.get(), asr.transcribe(*transcribeFile));
-        if (cfg.stripTrailingPunctuation) {
-            text = echoflow::stripPunctuation(text);
-        }
+        text = echoflow::formatTranscript(text, cfg.punctuationMode,
+                                          cfg.englishNumberSpacing, true, cfg.language.value_or(""));
         if (transcribeJson) {
             const auto duration = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - started).count();

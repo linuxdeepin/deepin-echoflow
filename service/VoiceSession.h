@@ -67,6 +67,9 @@ private:
         std::string pendingConfirmedRaw;
         std::string pendingPolished;
         std::string lastPublished;
+        PunctuationMode punctuationMode = PunctuationMode::KeepAll;
+        bool englishNumberSpacing = false;
+        std::string language;
         bool published = false;
         bool accepting = false;
         bool preeditAccepting = false;

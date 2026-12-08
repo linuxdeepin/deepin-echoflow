@@ -186,6 +186,30 @@
       ]
     },
     {
+      "key": "other",
+      "name": "Other Settings",
+      "groups": [
+        {
+          "key": "output",
+          "name": "Text Formatting",
+          "options": [
+            {
+              "key": "punctuation_mode",
+              "name": "Punctuation Display",
+              "type": "combobox",
+              "default": "keep"
+            },
+            {
+              "key": "english_number_spacing",
+              "name": "English and Number Spacing",
+              "type": "combobox",
+              "default": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "key": "advanced",
       "name": "Advanced Settings",
       "groups": [

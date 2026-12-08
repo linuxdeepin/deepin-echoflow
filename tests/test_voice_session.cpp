@@ -824,6 +824,7 @@ private slots:
     void audioLevelsDoNotWaitForPreedit();
     void livePartialTextUpdatesTooltip();
     void livePreviewDoesNotAffectCommittedText();
+    void livePreviewAndCommitUseConfiguredTextFormatting();
     void liveStartExceptionReturnsToIdle();
     void stopReturnsWhileLiveFinishIsBlocked();
     void cancelDuringTranscribingDiscardsFinishedText();
@@ -849,17 +850,26 @@ private slots:
     void unknownCommandReturnsError();
 };
 
+static Config makeTestConfig()
+{
+    Config config = Config::defaultConfig();
+    // Existing session tests focus on lifecycle behavior, not the default
+    // sentence-ending punctuation policy.
+    config.punctuationMode = PunctuationMode::NoTrailingPeriod;
+    return config;
+}
+
 static VoiceSession makeSession(
     FakeRecorder& recorder, FakeAsr& asr, FakeCommitter& committer, FakeUi& ui)
 {
-    return VoiceSession(Config::defaultConfig(), recorder, asr, committer, ui);
+    return VoiceSession(makeTestConfig(), recorder, asr, committer, ui);
 }
 
 static VoiceSession makeLiveSession(
     FakeLivePipeline& pipeline, FakeCommitter& committer, FakeUi& ui,
     std::chrono::milliseconds polishWait = std::chrono::minutes(5))
 {
-    return VoiceSession(Config::defaultConfig(), pipeline, committer, ui, {},
+    return VoiceSession(makeTestConfig(), pipeline, committer, ui, {},
                         std::chrono::minutes(5), polishWait);
 }
 
@@ -868,7 +878,7 @@ void TestVoiceSession::missingModelPromptsOnlyWhenRecordingIsRequested()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto modelPath = directory.filePath(QStringLiteral("model.gguf"));
-    auto cfg = Config::defaultConfig();
+    auto cfg = makeTestConfig();
     cfg.crispModelPath = modelPath.toStdString();
     FakeLivePipeline pipeline;
     FakeCommitter committer;
@@ -1068,7 +1078,7 @@ void TestVoiceSession::recordingDurationLimitFinalizesAndReportsTimeout()
     FakeAsr asr("duration limited");
     FakeCommitter committer;
     FakeUi ui;
-    VoiceSession session(Config::defaultConfig(), recorder, asr, committer, ui, {}, 25ms);
+    VoiceSession session(makeTestConfig(), recorder, asr, committer, ui, {}, 25ms);
 
     QCOMPARE(session.handleCommand("START"), std::string("RECORDING"));
     QVERIFY(ui.waitForMessage("RECORDING_TIMEOUT", 2000ms));
@@ -1126,7 +1136,7 @@ void TestVoiceSession::handsFreeStopCanRetryAfterFinalizationLaunchFailure()
     KeyboardCommitter committer;
     FakeUi ui;
     int attempts = 0;
-    VoiceSession session(Config{}, pipeline, committer, ui, [&](std::function<void()> finish) {
+    VoiceSession session(makeTestConfig(), pipeline, committer, ui, [&](std::function<void()> finish) {
         if (++attempts == 1) {
             throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
         }
@@ -1475,7 +1485,7 @@ void TestVoiceSession::recordingAndPolishTimeoutsAreBothReported()
     pipeline.result = "text";
     FakeCommitter committer;
     FakeUi ui;
-    VoiceSession session(Config::defaultConfig(), pipeline, committer, ui, {}, 60ms, 1500ms);
+    VoiceSession session(makeTestConfig(), pipeline, committer, ui, {}, 60ms, 1500ms);
     ScopeExit release{[&] { polisher.release(); }};
     session.setTextPolisher(&polisher);
     session.handleCommand("START");
@@ -2136,7 +2146,7 @@ void TestVoiceSession::audioLevelsDoNotWaitForPreedit()
     FakeLivePipeline pipeline;
     FakeCommitter committer;
     BlockingPartialUi ui;
-    VoiceSession session(Config::defaultConfig(), pipeline, committer, ui);
+    VoiceSession session(makeTestConfig(), pipeline, committer, ui);
     session.handleCommand("START");
     const auto callback = pipeline.callback();
     auto partial = std::async(std::launch::async, [callback] { callback("pending preview"); });
@@ -2194,6 +2204,26 @@ void TestVoiceSession::livePreviewDoesNotAffectCommittedText()
     const auto texts = committer.texts();
     QCOMPARE(texts.size(), size_t(1));
     QCOMPARE(QString::fromStdString(texts.front()), QStringLiteral("稳定最终文本"));
+}
+
+void TestVoiceSession::livePreviewAndCommitUseConfiguredTextFormatting()
+{
+    FakeLivePipeline pipeline;
+    pipeline.result = "我用deepin25。";
+    FakeCommitter committer;
+    FakeUi ui;
+    Config config = makeTestConfig();
+    config.punctuationMode = PunctuationMode::ReplaceWithSpace;
+    config.englishNumberSpacing = true;
+    VoiceSession session(config, pipeline, committer, ui);
+
+    session.handleCommand("CTRL_DOWN");
+    pipeline.callback()("我用deepin25。");
+    QTRY_COMPARE(committer.preedits(), std::vector<std::string>{"我用 deepin25"});
+    QCOMPARE(QString::fromStdString(session.handleCommand("CTRL_DOWN")),
+             QStringLiteral("TRANSCRIBING"));
+    QTRY_COMPARE(session.state(), SessionState::Idle);
+    QCOMPARE(committer.texts(), std::vector<std::string>{"我用 deepin25"});
 }
 
 void TestVoiceSession::liveStartExceptionReturnsToIdle()
@@ -2291,7 +2321,7 @@ void TestVoiceSession::cancellingNotificationPrecedesFinalIdle()
     pipeline.result = "must be discarded";
     FakeCommitter committer;
     BlockingCancellationUi ui;
-    VoiceSession session(Config::defaultConfig(), pipeline, committer, ui);
+    VoiceSession session(makeTestConfig(), pipeline, committer, ui);
     ScopeExit releaseFinish { [&pipeline] { pipeline.releaseFinish(); } };
     ScopeExit releaseCancellation { [&ui] { ui.releaseCancellation(); } };
 
@@ -2330,7 +2360,7 @@ void TestVoiceSession::cancelAfterCommitClaimRemainsResponsive()
     pipeline.result = "claimed text";
     BlockingCommitter committer;
     FakeUi ui;
-    VoiceSession session(Config::defaultConfig(), pipeline, committer, ui);
+    VoiceSession session(makeTestConfig(), pipeline, committer, ui);
     ScopeExit releaseCommit { [&committer] { committer.releaseCommit(); } };
 
     session.handleCommand("CTRL_DOWN");
@@ -2364,7 +2394,7 @@ void TestVoiceSession::notifierCanReenterSessionWithoutDeadlock()
     BlockingLivePipeline pipeline;
     FakeCommitter committer;
     ReentrantUi ui;
-    VoiceSession session(Config::defaultConfig(), pipeline, committer, ui);
+    VoiceSession session(makeTestConfig(), pipeline, committer, ui);
     ScopeExit releaseFinish { [&pipeline] { pipeline.releaseFinish(); } };
     ui.session = &session;
 
@@ -2388,7 +2418,7 @@ void TestVoiceSession::notifierCanDispatchCommandAcrossThreadWithoutDeadlock()
     FakeAsr asr;
     FakeCommitter committer;
     CrossThreadCommandUi ui;
-    VoiceSession session(Config::defaultConfig(), recorder, asr, committer, ui);
+    VoiceSession session(makeTestConfig(), recorder, asr, committer, ui);
     ui.session = &session;
     ui.armed = true;
 
@@ -2407,7 +2437,7 @@ void TestVoiceSession::notifierCanDispatchCommandOnSameThreadWithoutDeadlock()
     FakeAsr asr;
     FakeCommitter committer;
     SameThreadCommandUi ui;
-    VoiceSession session(Config::defaultConfig(), recorder, asr, committer, ui);
+    VoiceSession session(makeTestConfig(), recorder, asr, committer, ui);
     ui.session = &session;
     ui.armed = true;
 
@@ -2423,7 +2453,7 @@ void TestVoiceSession::partialCompletesBeforeTranscribingNotification()
     FakeLivePipeline pipeline;
     FakeCommitter committer;
     BlockingPartialUi ui;
-    VoiceSession session(Config::defaultConfig(), pipeline, committer, ui);
+    VoiceSession session(makeTestConfig(), pipeline, committer, ui);
     session.handleCommand("CTRL_DOWN");
     const auto callback = pipeline.callback();
 
@@ -2462,7 +2492,7 @@ void TestVoiceSession::partialCompletesBeforeRecordingCancelIdle()
     FakeLivePipeline pipeline;
     FakeCommitter committer;
     BlockingPartialUi ui;
-    VoiceSession session(Config::defaultConfig(), pipeline, committer, ui);
+    VoiceSession session(makeTestConfig(), pipeline, committer, ui);
     session.handleCommand("CTRL_DOWN");
     const auto callback = pipeline.callback();
 
@@ -2498,7 +2528,7 @@ void TestVoiceSession::destructorWaitsForBlockedPartialNotification()
     FakeCommitter committer;
     BlockingPartialUi ui;
     auto session = std::make_unique<VoiceSession>(
-        Config::defaultConfig(), pipeline, committer, ui);
+        makeTestConfig(), pipeline, committer, ui);
     session->handleCommand("CTRL_DOWN");
     const auto callback = pipeline.callback();
     QVERIFY(callback);
@@ -2525,7 +2555,7 @@ void TestVoiceSession::copiedPartialCallbackIsSafeAfterDestruction()
     FakeUi ui;
     std::function<void(const std::string&)> copiedCallback;
     {
-        VoiceSession session(Config::defaultConfig(), pipeline, committer, ui);
+        VoiceSession session(makeTestConfig(), pipeline, committer, ui);
         session.handleCommand("CTRL_DOWN");
         copiedCallback = pipeline.callback();
         QVERIFY(copiedCallback);
@@ -2543,7 +2573,7 @@ void TestVoiceSession::destructorClosesCommitGateBeforeCallbackTeardown()
     FakeCommitter committer;
     FakeUi ui;
     auto session = std::make_unique<VoiceSession>(
-        Config::defaultConfig(), pipeline, committer, ui);
+        makeTestConfig(), pipeline, committer, ui);
     ScopeExit releaseFinish { [&pipeline] { pipeline.releaseFinish(); } };
     ScopeExit releaseTeardown { [&pipeline] { pipeline.releaseTeardown(); } };
 
@@ -2574,7 +2604,7 @@ void TestVoiceSession::stopBeginsFinalizationBeforePhaseNotification()
     FakeLivePipeline pipeline;
     FakeCommitter committer;
     BlockingStatusUi ui;
-    VoiceSession session(Config::defaultConfig(), pipeline, committer, ui);
+    VoiceSession session(makeTestConfig(), pipeline, committer, ui);
     QCOMPARE(session.handleCommand("START"), std::string("RECORDING"));
     ui.blockNext("TRANSCRIBING");
     auto stop = std::async(std::launch::async, [&session] { return session.handleCommand("STOP"); });
@@ -2599,7 +2629,7 @@ void TestVoiceSession::threadLaunchFailureRestoresRecording()
             std::make_error_code(std::errc::resource_unavailable_try_again));
     };
     VoiceSession session(
-        Config::defaultConfig(), pipeline, committer, ui, std::move(failingLauncher));
+        makeTestConfig(), pipeline, committer, ui, std::move(failingLauncher));
 
     session.handleCommand("CTRL_DOWN");
     ui.clear();
@@ -2653,7 +2683,7 @@ void TestVoiceSession::staleStatusCannotOvertakeFinalIdle()
     pipeline.result.clear();
     FakeCommitter committer;
     BlockingStatusUi ui;
-    VoiceSession session(Config::defaultConfig(), pipeline, committer, ui);
+    VoiceSession session(makeTestConfig(), pipeline, committer, ui);
     ScopeExit releaseBlockedCalls {
         [&pipeline, &ui] {
             pipeline.releaseFinish();
@@ -2691,7 +2721,7 @@ void TestVoiceSession::queuedCancellationStillPrecedesFinalIdle()
     pipeline.result = "must be discarded";
     FakeCommitter committer;
     BlockingStatusUi ui;
-    VoiceSession session(Config::defaultConfig(), pipeline, committer, ui);
+    VoiceSession session(makeTestConfig(), pipeline, committer, ui);
     ScopeExit releaseBlockedCalls {
         [&pipeline, &ui] {
             pipeline.releaseFinish();

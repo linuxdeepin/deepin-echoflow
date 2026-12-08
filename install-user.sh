@@ -109,8 +109,10 @@ value=qwen3-asr-0.6b
 value=hf-mirror
 [basic.recognition.prompt]
 value=
-[basic.recognition.strip_trailing_punctuation]
-value=false
+[other.output.punctuation_mode]
+value=keep
+[other.output.english_number_spacing]
+value=none
 [basic.recording.min_record_seconds]
 value=0.25
 [basic.recording.rate]

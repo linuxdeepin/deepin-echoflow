@@ -37,6 +37,11 @@ private slots:
     void loadDtkConfRejectsInvalidVadSettings();
     void loadDtkConfIgnoresUnknownSections();
     void stripPunctuationTrimsWholeCodePoints();
+    void formatTranscriptAppliesPunctuationModes();
+    void formatTranscriptAddsEnglishAndNumberSpacing();
+    void formatTranscriptPreservesDecimalPoints();
+    void formatTranscriptHandlesLanguageSpecificSentencePunctuation();
+    void loadDtkConfReadsTextFormattingAndMigratesLegacySetting();
 };
 
 void TestConfig::shortcutConfigFollowsLiveUiOverride()
@@ -112,6 +117,8 @@ void TestConfig::defaultConfigHasExpectedFields() {
     QVERIFY(!c.language.has_value());
     QVERIFY(c.modelDir.empty());
     QVERIFY(!c.skipSilence);
+    QCOMPARE(c.punctuationMode, PunctuationMode::KeepAll);
+    QVERIFY(!c.englishNumberSpacing);
     QVERIFY(c.streamTranscription);
     QCOMPARE(c.streamStepMs, 500);
     QVERIFY(!c.saveLiveDebugAudio);
@@ -273,7 +280,7 @@ void TestConfig::loadDtkConfDerivesModelDirFromName() {
     QCOMPARE(QString::fromStdString(c.pwRecord.source),
              QStringLiteral("alsa_input.pci-test.Mic__source"));
     QCOMPARE(c.minRecordSeconds, 0.5);
-    QCOMPARE(c.stripTrailingPunctuation, true);
+    QCOMPARE(c.punctuationMode, PunctuationMode::NoTrailingPeriod);
     QVERIFY(!c.saveLiveDebugAudio);
     QCOMPARE(c.openBlasThreads, 2);
     QCOMPARE(c.crispMaxNewTokens, 128);
@@ -360,6 +367,98 @@ void TestConfig::loadDtkConfIgnoresUnknownSections() {
 
     Config c = loadDtkConf(f.fileName().toStdString());
     QCOMPARE(QString::fromStdString(c.modelName), QStringLiteral("qwen3-asr-0.6b"));
+}
+
+void TestConfig::formatTranscriptAppliesPunctuationModes()
+{
+    QCOMPARE(QString::fromStdString(formatTranscript("你好，世界。", PunctuationMode::KeepAll, false)),
+             QStringLiteral("你好，世界。"));
+    QCOMPARE(QString::fromStdString(formatTranscript("你好，世界", PunctuationMode::KeepAll,
+                                                     false, true, "Chinese")),
+             QStringLiteral("你好，世界。"));
+    QCOMPARE(QString::fromStdString(formatTranscript("Hello world", PunctuationMode::KeepAll,
+                                                     false, true, "English")),
+             QStringLiteral("Hello world."));
+    QCOMPARE(QString::fromStdString(formatTranscript("你好，世界,", PunctuationMode::KeepAll,
+                                                     false, true, "English")),
+             QStringLiteral("你好，世界."));
+    QCOMPARE(QString::fromStdString(formatTranscript("Hello world!", PunctuationMode::KeepAll,
+                                                     false, true, "English")),
+             QStringLiteral("Hello world!"));
+    QCOMPARE(QString::fromStdString(formatTranscript("Hello world.,", PunctuationMode::KeepAll,
+                                                     false, true, "English")),
+             QStringLiteral("Hello world."));
+    QCOMPARE(QString::fromStdString(formatTranscript("他说“你好。”", PunctuationMode::KeepAll,
+                                                     false, true, "Chinese")),
+             QStringLiteral("他说“你好。”"));
+    QCOMPARE(QString::fromStdString(formatTranscript("He said \"hello.\"", PunctuationMode::KeepAll,
+                                                     false, true, "English")),
+             QStringLiteral("He said \"hello.\""));
+    QCOMPARE(QString::fromStdString(formatTranscript("他说“你好。”", PunctuationMode::NoTrailingPeriod,
+                                                     false, true, "Chinese")),
+             QStringLiteral("他说“你好”"));
+    QCOMPARE(QString::fromStdString(formatTranscript("He said \"hello.\"", PunctuationMode::NoTrailingPeriod,
+                                                     false, true, "English")),
+             QStringLiteral("He said \"hello\""));
+    QCOMPARE(QString::fromStdString(formatTranscript("你好，世界。", PunctuationMode::ReplaceWithSpace, false, true)),
+             QStringLiteral("你好 世界"));
+    QCOMPARE(QString::fromStdString(formatTranscript("你好，世界。", PunctuationMode::NoTrailingPeriod, false, true)),
+             QStringLiteral("你好，世界"));
+    QCOMPARE(QString::fromStdString(formatTranscript("你好！", PunctuationMode::NoTrailingPeriod, false, true)),
+             QStringLiteral("你好！"));
+}
+
+void TestConfig::formatTranscriptAddsEnglishAndNumberSpacing()
+{
+    QCOMPARE(QString::fromStdString(formatTranscript("我喜欢deepin25桌面", PunctuationMode::KeepAll, true)),
+             QStringLiteral("我喜欢 deepin25 桌面"));
+    QCOMPARE(QString::fromStdString(formatTranscript("版本3.14很好", PunctuationMode::KeepAll, true)),
+             QStringLiteral("版本 3.14 很好"));
+    QCOMPARE(QString::fromStdString(formatTranscript("hello world", PunctuationMode::KeepAll, true)),
+             QStringLiteral("hello world"));
+    QCOMPARE(QString::fromStdString(formatTranscript("hello   world", PunctuationMode::KeepAll, false)),
+             QStringLiteral("hello   world"));
+}
+
+void TestConfig::formatTranscriptPreservesDecimalPoints()
+{
+    QCOMPARE(QString::fromStdString(formatTranscript("版本3.14很好。", PunctuationMode::ReplaceWithSpace, true, true)),
+             QStringLiteral("版本 3.14 很好"));
+    QCOMPARE(QString::fromStdString(formatTranscript("1,234.56 元", PunctuationMode::ReplaceWithSpace, false)),
+             QStringLiteral("1 234.56 元"));
+    QCOMPARE(QString::fromStdString(formatTranscript("邮件foo@example.com，网址https://example.com/a?b=1。",
+                                                    PunctuationMode::ReplaceWithSpace, false)),
+             QStringLiteral("邮件foo@example.com 网址https://example.com/a?b=1"));
+}
+
+void TestConfig::formatTranscriptHandlesLanguageSpecificSentencePunctuation()
+{
+    QCOMPARE(QString::fromStdString(formatTranscript("¿Qué tal?", PunctuationMode::ReplaceWithSpace,
+                                                     false, true, "Spanish")),
+             QStringLiteral("Qué tal"));
+    QCOMPARE(QString::fromStdString(formatTranscript("¿Qué tal", PunctuationMode::KeepAll,
+                                                     false, true, "Spanish")),
+             QStringLiteral("¿Qué tal."));
+}
+
+void TestConfig::loadDtkConfReadsTextFormattingAndMigratesLegacySetting()
+{
+    QTemporaryFile f;
+    QVERIFY(f.open());
+    f.write("[other.output.punctuation_mode]\nvalue=replace_with_space\n"
+            "[other.output.english_number_spacing]\nvalue=with_spaces\n"
+            "[basic.recognition.strip_trailing_punctuation]\nvalue=true\n");
+    f.close();
+    Config c = loadDtkConf(f.fileName().toStdString());
+    QCOMPARE(c.punctuationMode, PunctuationMode::ReplaceWithSpace);
+    QVERIFY(c.englishNumberSpacing);
+
+    QTemporaryFile legacy;
+    QVERIFY(legacy.open());
+    legacy.write("[basic.recognition.strip_trailing_punctuation]\nvalue=true\n");
+    legacy.close();
+    QCOMPARE(loadDtkConf(legacy.fileName().toStdString()).punctuationMode,
+             PunctuationMode::NoTrailingPeriod);
 }
 
 void TestConfig::stripPunctuationTrimsWholeCodePoints() {

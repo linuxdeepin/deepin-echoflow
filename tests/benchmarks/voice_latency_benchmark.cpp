@@ -215,9 +215,8 @@ int runTranscribeFile(const fs::path& audio, const std::optional<fs::path>& conf
         auto started = Clock::now();
         std::string text = asr.transcribe(audio);
         double transcribeMs = elapsedMs(started);
-        if (cfg.stripTrailingPunctuation) {
-            text = echoflow::stripPunctuation(text);
-        }
+        text = echoflow::formatTranscript(text, cfg.punctuationMode,
+                                          cfg.englishNumberSpacing, true, cfg.language.value_or(""));
 
         std::printf("{\"mode\":\"transcribe-file\",\"iteration\":%d,"
                     "\"transcribe_ms\":%.3f,\"chars\":%zu,"

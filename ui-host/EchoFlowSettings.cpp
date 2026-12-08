@@ -163,6 +163,8 @@ bool EchoFlowSettings::init(const QString &configPath) {
         const QStringList paths = {
             QStringLiteral("basic.model.model_name"),
             QStringLiteral("basic.recognition.language"),
+            QStringLiteral("other.output.punctuation_mode"),
+            QStringLiteral("other.output.english_number_spacing"),
             QStringLiteral("basic.recognition.stream_transcription"),
             QStringLiteral("basic.recognition.noise_suppression"),
             QStringLiteral("basic.recognition.stream_step_ms"),
@@ -187,6 +189,22 @@ bool EchoFlowSettings::init(const QString &configPath) {
             }
         }
         defaultSettings.sync();
+    }
+
+    // Migrate the retired boolean into the new punctuation enum once. This
+    // keeps the settings UI and the service in sync for existing installations.
+    QSettings existingSettings(configPath_, QSettings::IniFormat);
+    const QString punctuationValue = QStringLiteral(
+        "other.output.punctuation_mode/value");
+    const QString legacyPunctuationValue = QStringLiteral(
+        "basic.recognition.strip_trailing_punctuation/value");
+    if (!existingSettings.contains(punctuationValue)
+        && existingSettings.contains(legacyPunctuationValue)) {
+        const bool stripLegacy = existingSettings.value(legacyPunctuationValue).toBool();
+        existingSettings.setValue(punctuationValue,
+            stripLegacy ? QStringLiteral("no_trailing_period") : QStringLiteral("keep"));
+        existingSettings.remove(legacyPunctuationValue);
+        existingSettings.sync();
     }
 
     backend_ = new Dtk::Core::QSettingBackend(configPath_);
@@ -274,6 +292,14 @@ void EchoFlowSettings::populateComboBoxes() {
                                   QStringLiteral("Chinese"), QStringLiteral("Spanish"),
                                   QStringLiteral("Portuguese"), QStringLiteral("French"),
                                   QStringLiteral("Italian")});
+    setComboBoxItems(dsettings_, QStringLiteral("other.output.punctuation_mode"),
+                     QStringList{QStringLiteral("keep"), QStringLiteral("replace_with_space"),
+                                  QStringLiteral("no_trailing_period")},
+                     QStringList{tr("Keep all punctuation"), tr("Replace punctuation with spaces"),
+                                  tr("No sentence-final period")});
+    setComboBoxItems(dsettings_, QStringLiteral("other.output.english_number_spacing"),
+                     QStringList{QStringLiteral("none"), QStringLiteral("with_spaces")},
+                     QStringList{tr("No spaces"), tr("Add spaces around English and numbers")});
     setComboBoxItems(dsettings_, QStringLiteral("basic.recording.rate"),
                      QStringList{QStringLiteral("8000"), QStringLiteral("16000"),
                                   QStringLiteral("22050"), QStringLiteral("44100"),

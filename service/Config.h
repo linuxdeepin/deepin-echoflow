@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace echoflow {
 
@@ -23,6 +24,12 @@ struct PipeWireRecordConfig {
     std::string source;
 };
 
+enum class PunctuationMode {
+    KeepAll,
+    ReplaceWithSpace,
+    NoTrailingPeriod,
+};
+
 struct Config {
     std::string recordingsDir;
     std::string modelDir;
@@ -33,7 +40,8 @@ struct Config {
     int asrTimeoutSeconds = 120;
     double minRecordSeconds = 0.25;
     PipeWireRecordConfig pwRecord;
-    bool stripTrailingPunctuation = false;
+    PunctuationMode punctuationMode = PunctuationMode::KeepAll;
+    bool englishNumberSpacing = false;
     bool skipSilence = false;
     bool streamTranscription = true;
     bool noiseSuppression = false;
@@ -87,6 +95,9 @@ std::filesystem::path controlSocketPath(const Config& cfg);
 std::filesystem::path fcitxSocketPath(const Config& cfg);
 std::filesystem::path uiSocketPath(const Config& cfg);
 std::string stripPunctuation(const std::string& text);
+std::string formatTranscript(const std::string& text, PunctuationMode punctuationMode,
+                             bool englishNumberSpacing, bool final = false,
+                             std::string_view language = {});
 
 }  // namespace echoflow
 
