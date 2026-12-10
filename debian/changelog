@@ -1,3 +1,18 @@
+deepin-echoflow (0.2.19) unstable; urgency=medium
+
+  * Add three punctuation modes (keep, replace with space, drop the final
+    period) and an English/number spacing option, and apply both to live
+    previews, committed text, and the command line.
+  * Add SSE4.2+AVX to the runtime CPU backend selection so amd64 packages
+    run optimized inference on CPUs without AVX2.
+  * Add categorized UI logging with DConfig-driven filter rules so the log
+    verbosity can be tuned at runtime without rebuilding.
+  * Show a polish timeout notice after the capsule returns to idle.
+  * Tint capsule status icons red on error states and keep the status text
+    in the normal theme color.
+
+ -- Wang Yu <wangyu@uniontech.com>  Thu, 10 Dec 2026 10:51:25 +0800
+
 deepin-echoflow (0.2.18) unstable; urgency=medium
 
   * Build the GGML backend with runtime dispatch so one amd64 package
