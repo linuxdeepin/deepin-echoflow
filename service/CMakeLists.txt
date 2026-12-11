@@ -37,7 +37,7 @@ add_library(echoflow_service STATIC
 target_include_directories(echoflow_service PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(echoflow_service PUBLIC crispasr-lib echoflow_crisp_chat)
 # Only for llama.h's log hook in LocalLlmPolisher.cpp.
-target_link_libraries(echoflow_service PRIVATE crispasr-llama-core echoflow_rnnoise PkgConfig::SAMPLERATE)
+target_link_libraries(echoflow_service PRIVATE crispasr-llama-core echoflow_rnnoise PkgConfig::SAMPLERATE PkgConfig::LIBSYSTEMD)
 
 add_executable(deepin-echoflow-service main.cpp)
 target_link_libraries(deepin-echoflow-service PRIVATE echoflow_service)

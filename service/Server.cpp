@@ -19,6 +19,7 @@
 #include <string>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <systemd/sd-bus.h>
 #include <unistd.h>
 
 namespace echoflow {
@@ -111,6 +112,21 @@ bool isActivityCommand(const std::string& verb)
         || verb == "START_MOUSE" || verb == "STOP_MOUSE" || verb == "CANCEL_MOUSE";
 }
 
+int onPrepareForSleep(sd_bus_message* msg, void* userdata, sd_bus_error*)
+{
+    int goingToSleep = 0;
+    if (sd_bus_message_read(msg, "b", &goingToSleep) < 0) {
+        return 0;
+    }
+    auto* server = static_cast<Server*>(userdata);
+    if (server) {
+        log(goingToSleep ? "system suspending; cancelling active voice session"
+                         : "system resuming; cancelling any stale voice session");
+        server->cancelSessionForSuspend();
+    }
+    return 0;
+}
+
 }  // namespace
 
 Server::Server(Config cfg, VoiceSession& session, std::optional<ConfigFileSnapshot> startupConfig)
@@ -118,6 +134,45 @@ Server::Server(Config cfg, VoiceSession& session, std::optional<ConfigFileSnapsh
     , session_(session)
     , startupConfig_(std::move(startupConfig))
 {
+}
+
+Server::~Server()
+{
+    teardownSuspendMonitor();
+}
+
+bool Server::setupSuspendMonitor()
+{
+    if (sd_bus_open_system(&systemBus_) < 0) {
+        return false;
+    }
+    const int ret = sd_bus_match_signal(
+        systemBus_, &suspendSlot_, "org.freedesktop.login1",
+        "/org/freedesktop/login1", "org.freedesktop.login1.Manager",
+        "PrepareForSleep", onPrepareForSleep, this);
+    if (ret < 0) {
+        sd_bus_unref(systemBus_);
+        systemBus_ = nullptr;
+        return false;
+    }
+    return true;
+}
+
+void Server::teardownSuspendMonitor()
+{
+    if (suspendSlot_) {
+        sd_bus_slot_unref(suspendSlot_);
+        suspendSlot_ = nullptr;
+    }
+    if (systemBus_) {
+        sd_bus_unref(systemBus_);
+        systemBus_ = nullptr;
+    }
+}
+
+void Server::cancelSessionForSuspend()
+{
+    session_.handleCommand("CANCEL");
 }
 
 int Server::run()
@@ -153,6 +208,13 @@ int Server::run(int activationFd, const std::filesystem::path& serverPath)
     const int fd = instance.fd();
     log("deepin-echoflow service listening on " + serverPath.string());
 
+    if (setupSuspendMonitor()) {
+        log("suspend/resume monitoring enabled via login1 PrepareForSleep");
+    } else {
+        log("warning: suspend/resume monitoring unavailable; continuing without it");
+    }
+    const int busFd = systemBus_ ? sd_bus_get_fd(systemBus_) : -1;
+
     using Clock = std::chrono::steady_clock;
     const auto timeout = idleTimeout();
     auto lastActivity = Clock::now();
@@ -183,8 +245,9 @@ int Server::run(int activationFd, const std::filesystem::path& serverPath)
             waitMs = static_cast<int>(std::max<long long>(0,
                 std::min<long long>(remaining.count(), waitMs)));
         }
-        pollfd watched[2] = {{fd, POLLIN, 0}, {activationFd, POLLIN, 0}};
-        const int ready = poll(watched, 2, waitMs);
+        pollfd watched[3] = {{fd, POLLIN, 0}, {activationFd, POLLIN, 0}, {busFd, POLLIN, 0}};
+        const nfds_t nfds = busFd >= 0 ? 3 : 2;
+        const int ready = poll(watched, nfds, waitMs);
         if (ready < 0) {
             if (errno == EINTR) {
                 continue;
@@ -193,12 +256,25 @@ int Server::run(int activationFd, const std::filesystem::path& serverPath)
             continue;
         }
         if (ready == 0) {
+            // Periodically flush pending sd-bus work even when no fd fires.
+            if (systemBus_) {
+                while (sd_bus_process(systemBus_, nullptr) > 0) {}
+            }
             continue;
+        }
+
+        // Process sd-bus events first so suspend/resume cancellation is
+        // applied before any queued voice command gets to run.
+        if (busFd >= 0 && (watched[2].revents & POLLIN)) {
+            while (sd_bus_process(systemBus_, nullptr) > 0) {}
         }
 
         for (const auto& source : watched) {
             if (shutdownRequested.load(std::memory_order_relaxed)) break;
             if (!(source.revents & POLLIN)) {
+                continue;
+            }
+            if (source.fd == busFd) {
                 continue;
             }
             if (reloadSettings && session_.state() == SessionState::Idle) {

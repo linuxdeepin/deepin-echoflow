@@ -171,6 +171,7 @@ endif()
 # These are unmodified vendored BSD sources; no model downloads are required.
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SAMPLERATE REQUIRED IMPORTED_TARGET samplerate)
+pkg_check_modules(LIBSYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
 add_library(echoflow_rnnoise STATIC
     third_party/crispasr/src/rnnoise/denoise.c
     third_party/crispasr/src/rnnoise/rnn.c
