@@ -260,7 +260,7 @@ assert_contains "$ROOT/qml/EchoFlowTooltip.qml" 'fillRule: ShapePath.OddEvenFill
 assert_contains "$ROOT/qml/EchoFlowTooltip.qml" 'interval: 120' "capsule visibility has a short phase-handoff grace period"
 assert_contains "$ROOT/qml/EchoFlowTooltip.qml" 'capsuleHideGraceTimer.stop()' "a new visible phase cancels pending capsule hiding"
 assert_absent "$ROOT/qml/EchoFlowTooltip.qml" "G.DropShadow" "pill avoids a nested shadow capsule"
-assert_contains "$ROOT/qml/EchoFlowTooltip.qml" "Qt.rgba(0.961, 0.961, 0.961, 0.8)" "pill uses the translucent light surface"
+assert_contains "$ROOT/qml/EchoFlowTooltip.qml" "Qt.rgba(0.961, 0.961, 0.961, 0.94)" "pill uses the opaque local frosted light surface"
 assert_before "$ROOT/qml/EchoFlowTooltip.qml" "id: microphoneButton" "onClicked: tooltipController.requestToggle()" "microphone action toggles recording"
 assert_contains "$ROOT/qml/EchoFlowTooltip.qml" "visible: root.idle || root.recording" "waveform is visible only for idle and recording"
 assert_contains "$ROOT/qml/AudioWaveform.qml" 'readonly property int barCount: 10' "waveform matches the Sketch ten-bar count in every state"

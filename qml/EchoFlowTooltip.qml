@@ -117,7 +117,21 @@ Window {
         clip: false
 
         // The visible pill is 141x36 inside the 149x42 Sketch frame.
-
+        // Use a local frosted layer instead of window-level blur: the latter
+        // also affects the transparent positioning padding and creates an
+        // unwanted outer outline around the capsule.
+        Rectangle {
+            id: capsuleFrostedLayer
+            objectName: "capsuleFrostedLayer"
+            x: 4
+            y: root.isStatus ? 3 : 2
+            width: capsule.kPillWidth
+            height: 36
+            radius: 18
+            color: D.DTK.themeType === D.ApplicationHelper.DarkType
+                   ? Qt.rgba(0.14, 0.15, 0.16, 0.94)
+                   : Qt.rgba(0.961, 0.961, 0.961, 0.94)
+        }
 
         Rectangle {
             id: capsuleSurface
@@ -127,9 +141,7 @@ Window {
             width: capsule.kPillWidth
             height: 36
             radius: 18
-            color: D.DTK.themeType === D.ApplicationHelper.DarkType
-                   ? Qt.rgba(0.14, 0.15, 0.16, 0.88)
-                   : Qt.rgba(0.961, 0.961, 0.961, 0.8)
+            color: "transparent"
             border.width: 1
             border.color: root.isProgressState ? "transparent"
                           : D.DTK.themeType === D.ApplicationHelper.DarkType
