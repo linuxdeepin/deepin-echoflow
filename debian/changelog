@@ -1,3 +1,9 @@
+deepin-echoflow (0.2.19deepin1) unstable; urgency=medium
+
+  * Bump version to 0.2.19deepin1
+
+ -- pengfeixx <913890897@qq.com>  Tue, 15 Dec 2026 15:36:53 +0800
+
 deepin-echoflow (0.2.19) unstable; urgency=medium
 
   * Add three punctuation modes (keep, replace with space, drop the final
