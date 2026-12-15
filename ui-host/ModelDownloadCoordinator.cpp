@@ -47,9 +47,10 @@ void ModelDownloadCoordinator::start(const ModelEntry& entry,
             });
     connect(d, &ModelDownloader::finished, this,
             [this, id](bool ok, const QString& error) {
-                cache_[id].state = ok ? DownloadState::Succeeded : DownloadState::Failed;
-                cache_[id].error = ok ? QString() : error;
                 const bool cancelled = cancelRequested_.remove(id) > 0;
+                cache_[id].state = ok ? DownloadState::Succeeded
+                                      : (cancelled ? DownloadState::Idle : DownloadState::Failed);
+                cache_[id].error = (ok || cancelled) ? QString() : error;
                 if (ok) {
                     qCInfo(echoFlowUiLog) << "Model download completed:" << id;
                 } else if (cancelled) {
@@ -57,7 +58,7 @@ void ModelDownloadCoordinator::start(const ModelEntry& entry,
                 } else {
                     qCWarning(echoFlowUiLog) << "Model download failed:" << id << error;
                 }
-                emit stateChanged(id, cache_[id].state, error);
+                emit stateChanged(id, cache_[id].state, cache_[id].error);
                 // Terminal: drop ownership. The snapshot is retained so a
                 // widget opened right after sees the result until the next
                 // start() overwrites it.

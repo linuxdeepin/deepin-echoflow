@@ -111,6 +111,7 @@ class TestUiNotifier : public QObject {
     Q_OBJECT
 private slots:
     void modelRequiredReachesUiHost();
+    void shortcutCaptureCarriesSessionToken();
     void audioUsesIndependentQueue();
     void fullAudioQueueStillDeliversStates();
     void fullAudioQueueStillFinishesCapsule_data();
@@ -137,6 +138,28 @@ void TestUiNotifier::modelRequiredReachesUiHost()
     notifier.send("MODEL_REQUIRED");
     QTRY_COMPARE(required.count(), 1);
     QVERIFY(controller.idle());
+}
+
+
+void TestUiNotifier::shortcutCaptureCarriesSessionToken()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("echo.sock"));
+    CapsuleController controller([](std::string_view) { return true; });
+    UiSocketServer server(path, &controller);
+    QString error;
+    QVERIFY2(server.start(&error), qPrintable(error));
+    QSignalSpy captured(&server, &UiSocketServer::shortcutCaptured);
+    UnixDatagramUiNotifier notifier(path.toStdString());
+    notifier.send("SHORTCUT_CAPTURE basic.interaction.keyboard_hold left_ctrl");
+    QTest::qWait(20);
+    QCOMPARE(captured.size(), 0);
+    notifier.send("SHORTCUT_CAPTURE basic.interaction.keyboard_hold 0123456789abcdef0123456789abcdef left_ctrl");
+    QTRY_COMPARE(captured.size(), 1);
+    QCOMPARE(captured.first().at(0).toString(), QStringLiteral("basic.interaction.keyboard_hold"));
+    QCOMPARE(captured.first().at(1).toString(), QStringLiteral("0123456789abcdef0123456789abcdef"));
+    QCOMPARE(captured.first().at(2).toString(), QStringLiteral("left_ctrl"));
 }
 
 void TestUiNotifier::audioUsesIndependentQueue()

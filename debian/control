@@ -16,6 +16,7 @@ Build-Depends: cmake (>= 3.16),
                libdtk6widget-dev (>= 6.7),
                libdtk6core-dev (>= 6.7),
                libdtk6gui-dev (>= 6.7),
+               libdtk6declarative-dev (>= 6.7),
                libdtk6core-bin (>= 6.7),
                desktop-file-utils,
                libfcitx5core-dev,
@@ -30,7 +31,7 @@ Architecture: any
 Conflicts: echoflow
 Replaces: echoflow
 Provides: echoflow
-Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5, pipewire-bin, qml6-module-qtquick-window, qml6-module-qtquick-templates, init-system-helpers (>= 1.61)
+Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5, fcitx5-frontend-qt6, pipewire-bin, libdtk6declarative, qml6-module-qtquick-window, qml6-module-qtquick-controls, qml6-module-qtquick-effects, qml6-module-qt5compat-graphicaleffects, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, init-system-helpers (>= 1.61)
 Description: Offline voice input method for Fcitx5
  deepin-echoflow is an offline voice input method for deepin and Fcitx5.
  It ships a native daemon, Fcitx5 addon, Qt/DTK settings UI, and

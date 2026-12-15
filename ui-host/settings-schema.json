@@ -158,6 +158,12 @@
           "name": "Interaction",
           "options": [
             {
+              "key": "global_wakeup",
+              "name": "Global wake-up",
+              "type": "checkbox",
+              "default": true
+            },
+            {
               "key": "keyboard_hold",
               "name": "Hold-to-talk shortcut",
               "type": "shortcutpicker",

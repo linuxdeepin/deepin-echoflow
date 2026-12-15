@@ -84,19 +84,33 @@ ModelRowWidget::ModelRowWidget(const ModelEntry* entry, const QString& controlPa
     refreshState();
 }
 
+QString ModelRowWidget::statusText() const {
+    return status_ ? status_->text() : QString();
+}
+
+void ModelRowWidget::setStatusText(const QString &text) {
+    if (status_->text() == text) return;
+    status_->setText(text);
+    emit statusChanged();
+}
+
 QString ModelRowWidget::modelId() const {
     return entry_ ? QString::fromStdString(entry_->id) : QString();
 }
 
 void ModelRowWidget::renderProgress(qint64 done, qint64 total) {
+    QString text;
     if (total > 0) {
         const int pct = static_cast<int>((done * 100) / total);
-        status_->setText(QString::number(qBound(0, pct, 100)) + QStringLiteral("%"));
+        text = QString::number(qBound(0, pct, 100)) + QStringLiteral("%");
     } else {
         // Indeterminate (no Content-Length): show downloaded megabytes.
         const double mb = done / (1024.0 * 1024.0);
-        status_->setText(QString("%1 MB").arg(mb, 0, 'f', 1));
+        text = QString("%1 MB").arg(mb, 0, 'f', 1);
     }
+    // This widget mirrors progress for its native fallback UI. Per-chunk text
+    // updates must not notify the QML model list, which would recreate delegates.
+    if (status_->text() != text) status_->setText(text);
 }
 
 void ModelRowWidget::refreshState() {
@@ -119,7 +133,7 @@ void ModelRowWidget::refreshState() {
     uninstallButton_->setVisible(present);
     button_->setVisible(!present);
     button_->setEnabled(!present);
-    status_->setText(!present && snapshot.state == DownloadState::Failed ? snapshot.error : QString());
+    setStatusText(!present && snapshot.state == DownloadState::Failed ? snapshot.error : QString());
 }
 
 const ModelEntry* ModelRowWidget::installedReplacement() const {
@@ -149,13 +163,18 @@ void ModelRowWidget::uninstall() {
     }
     const bool polishModel = findPolishModel(entry_->id) != nullptr;
     if (!polishModel && !installedReplacement()) {
-        status_->setText(tr("At least one model must remain installed."));
+        setStatusText(tr("At least one model must remain installed."));
         return;
     }
 
     Dtk::Widget::DDialog confirm(tr("Uninstall model?"),
-        tr("The files for %1 will be removed from this device.")
-            .arg(QString::fromStdString(entry_->displayName)), window());
+        tr("This action cannot be undone."), dialogWindow_ ? nullptr : window());
+    confirm.setMinimumWidth(426);
+    confirm.setCloseButtonVisible(true);
+    if (dialogWindow_) {
+        confirm.winId();
+        confirm.windowHandle()->setTransientParent(dialogWindow_);
+    }
     confirm.setTextFormat(Qt::PlainText);
     confirm.addButton(tr("Cancel"), true);
     const int uninstallIndex = confirm.addButton(tr("Uninstall"), false,
@@ -164,10 +183,22 @@ void ModelRowWidget::uninstall() {
         return;
     }
 
-    // The modal dialog runs an event loop. Recheck the replacement before removing files.
+    uninstallConfirmed();
+}
+
+void ModelRowWidget::uninstallConfirmed() {
+    if (!entry_) return;
+    auto *settings = EchoFlowSettings::instance();
+    const auto dir = settings->modelDirectory(*entry_);
+    if (!isModelPresent(dir, *entry_)) {
+        refreshState();
+        return;
+    }
+    const bool polishModel = findPolishModel(entry_->id) != nullptr;
+    // The device and model state may have changed while the confirmation was open.
     const ModelEntry *replacement = installedReplacement();
     if (!polishModel && !replacement) {
-        status_->setText(tr("At least one model must remain installed."));
+        setStatusText(tr("At least one model must remain installed."));
         return;
     }
     if (ModelDownloadCoordinator::instance()->snapshot(modelId()).state == DownloadState::Downloading) {
@@ -177,14 +208,14 @@ void ModelRowWidget::uninstall() {
     ModelUseLock lock(controlPath_);
     const auto result = acquireModelUninstallLock(controlPath_, lock);
     if (result != ModelUseLock::Result::Acquired) {
-        status_->setText(result == ModelUseLock::Result::Busy
+        setStatusText(result == ModelUseLock::Result::Busy
             ? tr("Models are in use. Try again when voice input is idle.")
             : tr("Could not release the models. Restart EchoFlow and try again."));
         return;
     }
 
     if (QFileInfo(QString::fromStdString(dir.string())).isSymLink()) {
-        status_->setText(tr("Could not uninstall the model."));
+        setStatusText(tr("Could not uninstall the model."));
         return;
     }
 
@@ -221,7 +252,7 @@ void ModelRowWidget::uninstall() {
     if (saved.status() != QSettings::NoError || savedModel.toString() != nextModel
         || (removingLastPolishModel && savedPolishEnabled.toBool())) {
         restoreSettings();
-        status_->setText(tr("Could not save the model settings."));
+        setStatusText(tr("Could not save the model settings."));
         return;
     }
 
@@ -239,7 +270,7 @@ void ModelRowWidget::uninstall() {
     settings->refreshModelNameItems();
     refreshState();
     if (!removed) {
-        status_->setText(tr("Could not uninstall the model."));
+        setStatusText(tr("Could not uninstall the model."));
     }
 }
 

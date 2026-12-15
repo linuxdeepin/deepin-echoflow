@@ -377,6 +377,8 @@ int main(int argc, char **argv) {
 
     OnboardingState onboardingState;
     const QString controlPath = QString::fromStdString(defaultControlSocketPath());
+    QObject::connect(echoflow::EchoFlowSettings::instance(), &echoflow::EchoFlowSettings::microphoneFallbackToSystem,
+                     &app, [controlPath] { sendControlCommand(controlPath, "RELOAD_SETTINGS"); });
     const QString wakeupPath = QString::fromStdString(defaultWakeupSocketPath());
     CapsuleController controller([controlPath, wakeupPath](std::string_view command) {
         const bool wakeup = command == "CTRL_DOWN" || command == "START"
@@ -504,7 +506,10 @@ int main(int argc, char **argv) {
         controller.setFocusHintEnabled(interactionEnabled(focusHintKey));
         const auto shortcuts = echoflow::EchoFlowSettings::instance()->keyboardShortcuts();
         using echoflow::VoiceShortcut;
-        if (shortcuts.hold == VoiceShortcut::RightCtrl && shortcuts.handsFree == VoiceShortcut::None) {
+        if (!shortcuts.globalWakeup) {
+            controller.setShortcutHint(longPressActive ? QObject::tr("Hold the left mouse button to talk")
+                                                        : QStringLiteral(""));
+        } else if (shortcuts.hold == VoiceShortcut::RightCtrl && shortcuts.handsFree == VoiceShortcut::None) {
             controller.setShortcutHint({});
         } else if (shortcuts.handsFree != VoiceShortcut::None) {
             controller.setShortcutHint(QObject::tr("Press %1 to start speaking")
@@ -520,7 +525,8 @@ int main(int argc, char **argv) {
     if (interactionSettings) {
         for (const QString &key : {longPressKey, focusHintKey,
                                   QString::fromLatin1(echoflow::kKeyboardHoldKey),
-                                  QString::fromLatin1(echoflow::kKeyboardHandsFreeKey)}) {
+                                  QString::fromLatin1(echoflow::kKeyboardHandsFreeKey),
+                                  QString::fromLatin1(echoflow::kGlobalWakeupKey)}) {
             if (auto option = interactionSettings->option(key)) {
                 QObject::connect(option.data(), &Dtk::Core::DSettingsOption::valueChanged,
                                  &app, applyInteractionSettings);
@@ -565,17 +571,22 @@ int main(int argc, char **argv) {
     bool settingsChanged = false;
     QPointer<echoflow::SettingsDialog> settingsDialog;
     QPointer<OnboardingDialog> onboardingDialog;
+    QObject::connect(&server, &UiSocketServer::shortcutCaptured, &app,
+                     [&settingsDialog](const QString &key, const QString &token, const QString &shortcutId) {
+        if (settingsDialog) settingsDialog->applyShortcutCapture(key, token, shortcutId);
+    });
     auto openSettings = [&]() {
         if (!settingsDialog) {
             auto *settings = echoflow::EchoFlowSettings::instance()->dsettings();
             settingsChanged = false;
-            settingsDialog = new echoflow::SettingsDialog(settings, controlPath);
+            settingsDialog = new echoflow::SettingsDialog(settings, controlPath, &app);
             QObject::connect(settings, &Dtk::Core::DSettings::valueChanged,
                              settingsDialog,
                              [settings, &settingsChanged, controlPath, &shuttingDown](
                                  const QString &key) {
                 if (key == QLatin1String(echoflow::kKeyboardHoldKey)
-                    || key == QLatin1String(echoflow::kKeyboardHandsFreeKey)) {
+                    || key == QLatin1String(echoflow::kKeyboardHandsFreeKey)
+                    || key == QLatin1String(echoflow::kGlobalWakeupKey)) {
                     return;
                 }
 
@@ -593,15 +604,17 @@ int main(int argc, char **argv) {
                     }
                 }
             });
-            settingsDialog->setAttribute(Qt::WA_DeleteOnClose);
             QObject::connect(settingsDialog, &echoflow::SettingsDialog::usageGuideRequested,
                              guideAction, &QAction::trigger);
-            QObject::connect(settingsDialog, &QObject::destroyed, &app, [&]() {
+            QObject::connect(settingsDialog, &echoflow::SettingsDialog::closed, &app, [&]() {
                 echoflow::EchoFlowSettings::instance()->sync();
                 if (!shuttingDown && settingsChanged) {
                     sendControlCommand(controlPath, "RELOAD_SETTINGS");
+                    settingsChanged = false;
                 }
+                auto *closedDialog = settingsDialog.data();
                 settingsDialog = nullptr;
+                if (closedDialog) closedDialog->deleteLater();
             });
         }
         echoflow::EchoFlowSettings::instance()->refreshModelNameItems();

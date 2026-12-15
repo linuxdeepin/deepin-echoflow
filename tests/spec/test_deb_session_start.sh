@@ -143,9 +143,10 @@ expect_log() {
     : > "$TEST_LOG"
 }
 
+mkdir -p "$tmp/runtime"
 run_isolated() {
     # Resolve the UID after env -i drops fakeroot's preload.
-    env -i PATH="$PATH" TEST_LOG="$TEST_LOG" bash -c '
+    env -i PATH="$PATH" TEST_LOG="$TEST_LOG" XDG_RUNTIME_DIR="$tmp/runtime" bash -c '
         export TEST_UID="$UID"
         exec env "$@"
     ' bash "$@"
@@ -209,7 +210,7 @@ done
 reload='systemctl --user daemon-reload'
 start='systemctl --user start deepin-echoflow.socket'
 clear='systemctl --user unset-environment WAYLAND_DISPLAY QT_QPA_PLATFORM'
-import='systemctl --user import-environment DISPLAY XAUTHORITY XDG_SESSION_ID XDG_SESSION_TYPE XDG_CACHE_HOME'
+import='systemctl --user import-environment XDG_RUNTIME_DIR DISPLAY XAUTHORITY XDG_SESSION_ID XDG_SESSION_TYPE XDG_CACHE_HOME'
 resume='systemctl --user try-restart deepin-echoflow.service'
 prefix=('Fcitx GetConnectionUnixProcessID' "$reload" "$clear" "$import" "$start" 'stop previous UI' "$resume" 'Fcitx NameHasOwner')
 ui="UI DISPLAY=<:42> XAUTHORITY=<$tmp/path with spaces> WAYLAND_DISPLAY=<>"
@@ -261,7 +262,7 @@ done
 run_isolated TEST_FCITX_PID="$desktop_pid" "$launcher" --after-install live-wayland
 expect_log 'Fcitx GetConnectionUnixProcessID' "$reload" \
            'systemctl --user unset-environment DISPLAY XAUTHORITY QT_QPA_PLATFORM' \
-           'systemctl --user import-environment WAYLAND_DISPLAY XDG_SESSION_ID XDG_SESSION_TYPE' \
+           'systemctl --user import-environment XDG_RUNTIME_DIR WAYLAND_DISPLAY XDG_SESSION_ID XDG_SESSION_TYPE' \
            "$start" 'stop previous UI' "$resume" 'Fcitx NameHasOwner' 'Fcitx CanRestart' 'Fcitx Restart' \
            "UI DISPLAY=<> XAUTHORITY=<> WAYLAND_DISPLAY=<$wayland_socket>"
 
@@ -273,7 +274,7 @@ while :; do sleep 0.05; done
 SCRIPT
 chmod +x "$tmp/deepin-echoflow-ui"
 run_isolated XDG_SESSION_ID=closing-session "$launcher"
-expect_log 'systemctl --user import-environment XDG_SESSION_ID' \
+expect_log 'systemctl --user import-environment XDG_RUNTIME_DIR XDG_SESSION_ID' \
            "$start" 'UI started' 'UI stopped on TERM'
 
 cat > "$tmp/deepin-echoflow-ui" <<'SCRIPT'
@@ -282,10 +283,10 @@ printf 'UI DISPLAY=<%s> XAUTHORITY=<%s> WAYLAND_DISPLAY=<%s>\n' "${DISPLAY:-}" "
 SCRIPT
 chmod +x "$tmp/deepin-echoflow-ui"
 run_isolated DISPLAY=:0 "$launcher"
-expect_log 'systemctl --user import-environment DISPLAY' "$start" 'UI DISPLAY=<:0> XAUTHORITY=<> WAYLAND_DISPLAY=<>'
+expect_log 'systemctl --user import-environment XDG_RUNTIME_DIR DISPLAY' "$start" 'UI DISPLAY=<:0> XAUTHORITY=<> WAYLAND_DISPLAY=<>'
 
 run_isolated TEST_SESSION_WATCH_LEAK_MARKER="$tmp/watcher-leaked" XDG_SESSION_ID=normal-exit "$launcher"
-expect_log 'systemctl --user import-environment XDG_SESSION_ID' "$start" \
+expect_log 'systemctl --user import-environment XDG_RUNTIME_DIR XDG_SESSION_ID' "$start" \
            'UI DISPLAY=<> XAUTHORITY=<> WAYLAND_DISPLAY=<>'
 sleep 1.2
 [[ ! -e "$tmp/watcher-leaked" ]]
