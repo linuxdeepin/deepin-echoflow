@@ -4,6 +4,8 @@
 #include "CommandClient.h"
 #include "CommitSocket.h"
 #include "ProjectPaths.h"
+#include "ShortcutKeys.h"
+#include "ShortcutCaptureRequest.h"
 #include "VoiceInputPolicy.h"
 #include "VoicePreedit.h"
 #include "VoiceShortcuts.h"
@@ -14,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cstdint>
+#include <fcntl.h>
 #include <map>
 #include <memory>
 #include <set>
@@ -87,6 +90,12 @@ bool sendControlCommand(std::string_view command, bool wakeup = false) {
 
 bool sendFocusCommand(std::string_view command) {
     return echoflow::sendAddonCommand(runtimeDir(), echoflow::CommandChannel::Ui, command);
+}
+
+bool readShortcutCaptureRequest(echoflow::ShortcutCaptureRequest *request,
+                                bool consume = false, std::string_view expectedToken = {}) {
+    return echoflow::readShortcutCaptureRequest(echoflow::shortcutCaptureRequestPath(runtimeDir()),
+                                                request, consume, expectedToken);
 }
 
 struct Request {
@@ -177,6 +186,25 @@ public:
                 return true;
             });
         chordTimer_->setEnabled(false);
+        shortcutReleaseTimer_ = instance_->eventLoop().addTimeEvent(
+            CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC), 0,
+            [this](fcitx::EventSourceTime *, uint64_t) {
+                for (const auto &release : shortcutReleases_.takeExpired(fcitx::now(CLOCK_MONOTONIC))) {
+                    consumedShortcutKeys_.erase(release.key);
+                    shortcutHoldRequests_.erase(release.key);
+                    if (release.request && holdRequest_ == release.request) {
+                        sendControlCommand("STOP_KEY " + std::to_string(holdRequest_), true);
+                        holdRequest_ = 0;
+                    }
+                }
+                if (!pressedShortcuts_ && !holdRequest_ && consumedShortcutKeys_.empty()) {
+                    shortcutTriggered_ = false;
+                    keyboardGestureContext_ = nullptr;
+                }
+                updateShortcutReleaseTimer();
+                return true;
+            });
+        shortcutReleaseTimer_->setEnabled(false);
         if (!setupCommitSocket()) {
             commitSocketTimer_ = instance_->eventLoop().addTimeEvent(
                 CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + kCommitSocketRetryUsec, 0,
@@ -374,8 +402,23 @@ private:
         sendFocusCommand(command);
     }
 
+    void updateShortcutReleaseTimer() {
+        const auto next = shortcutReleases_.nextDeadline();
+        if (!next) {
+            shortcutReleaseTimer_->setEnabled(false);
+            return;
+        }
+        shortcutReleaseTimer_->setTime(*next);
+        shortcutReleaseTimer_->setEnabled(true);
+    }
+
     void resetKeyboardGesture() {
         chordTimer_->setEnabled(false);
+        shortcutReleaseTimer_->setEnabled(false);
+        for (const auto &release : shortcutReleases_.clear()) {
+            consumedShortcutKeys_.erase(release.key);
+            shortcutHoldRequests_.erase(release.key);
+        }
         deferredShortcut_ = VoiceShortcut::None;
         pressedShortcuts_ = 0;
         holdRequest_ = 0;
@@ -409,8 +452,8 @@ private:
     void handleShortcutModifier(VoiceShortcut shortcut, fcitx::KeyEvent &event) {
         const auto bit = static_cast<unsigned>(shortcut);
         if (event.isRelease()) {
-            if (shortcut == VoiceShortcut::RightAlt && consumeRightAltRelease_) {
-                consumeRightAltRelease_ = false;
+            if (consumedModifierMask_ & bit) {
+                consumedModifierMask_ &= ~bit;
                 event.filterAndAccept();
             }
             if ((pressedShortcuts_ & bit) == 0) return;
@@ -420,7 +463,7 @@ private:
                 startShortcut(shortcut);
             }
             pressedShortcuts_ &= ~bit;
-            if (holdRequest_) {
+            if (holdRequest_ && (echoflow::shortcutModifiers(shortcuts_.hold) & bit)) {
                 sendControlCommand("STOP_KEY " + std::to_string(holdRequest_), true);
                 holdRequest_ = 0;
             }
@@ -431,40 +474,58 @@ private:
             return;
         }
         if (event.rawKey().states().test(fcitx::KeyState::Repeat) || (pressedShortcuts_ & bit)) {
-            if (shortcut == VoiceShortcut::RightAlt && consumeRightAltRelease_) {
-                event.filterAndAccept();
-            }
+            if (consumedModifierMask_ & bit) event.filterAndAccept();
             return;
         }
         if (!pressedShortcuts_) {
             if (event.inputContext() != focusedInputContext_) return;
             keyboardGestureContext_ = event.inputContext();
             shortcuts_ = echoflow::readSessionVoiceShortcuts(runtimeDir());
+            if (!shortcuts_.globalWakeup) {
+                keyboardGestureContext_ = nullptr;
+                return;
+            }
         } else if (event.inputContext() != keyboardGestureContext_) {
             return;
         }
-        if (shortcut == VoiceShortcut::RightAlt && echoflow::usesRightAlt(shortcuts_)
+        const bool suppressModifier = shortcut == VoiceShortcut::RightAlt || shortcut == VoiceShortcut::LeftAlt
+            || shortcut == VoiceShortcut::LeftSuper || shortcut == VoiceShortcut::RightSuper;
+        if (suppressModifier && echoflow::usesModifier(shortcuts_, shortcut)
             && event.inputContext() == focusedInputContext_ && focusedInputContext_
             && focusedInputContext_->hasFocus()
             && echoflow::isVoiceInputAllowed(focusedInputContext_->capabilityFlags())) {
-            consumeRightAltRelease_ = true;
+            consumedModifierMask_ |= bit;
             event.filterAndAccept();
         }
         pressedShortcuts_ |= bit;
         if (shortcutTriggered_) return;
         const auto pressed = static_cast<VoiceShortcut>(pressedShortcuts_);
-        const bool chordEnabled = shortcuts_.hold == VoiceShortcut::Both
-            || shortcuts_.handsFree == VoiceShortcut::Both;
+        const auto holdMask = static_cast<unsigned>(shortcuts_.hold);
+        const auto handsFreeMask = static_cast<unsigned>(shortcuts_.handsFree);
+        const auto isChord = [](unsigned mask) { return mask && (mask & (mask - 1)); };
+        const bool chordEnabled = isChord(holdMask) || isChord(handsFreeMask);
         const auto modifiers = event.rawKey().states() & fcitx::KeyState::SimpleMask;
         fcitx::KeyStates allowed;
-        if (pressedShortcuts_ & static_cast<unsigned>(VoiceShortcut::RightCtrl)) {
+        if (pressedShortcuts_ & (static_cast<unsigned>(VoiceShortcut::RightCtrl)
+                                 | static_cast<unsigned>(VoiceShortcut::LeftCtrl))) {
             allowed |= fcitx::KeyState::Ctrl;
         }
-        if (pressedShortcuts_ & static_cast<unsigned>(VoiceShortcut::RightAlt)) {
+        if (pressedShortcuts_ & (static_cast<unsigned>(VoiceShortcut::RightAlt)
+                                 | static_cast<unsigned>(VoiceShortcut::LeftAlt))) {
             allowed |= fcitx::KeyState::Alt;
         }
+        if (pressedShortcuts_ & (static_cast<unsigned>(VoiceShortcut::LeftShift)
+                                 | static_cast<unsigned>(VoiceShortcut::RightShift))) {
+            allowed |= fcitx::KeyState::Shift;
+        }
+        if (pressedShortcuts_ & (static_cast<unsigned>(VoiceShortcut::LeftSuper)
+                                 | static_cast<unsigned>(VoiceShortcut::RightSuper))) {
+            allowed |= fcitx::KeyState::Super;
+            allowed |= fcitx::KeyState::Super2;
+            allowed |= fcitx::KeyState::Meta;
+        }
         handsFreeTap_ = pressed == shortcuts_.handsFree && !(modifiers & ~allowed);
-        if (pressed == VoiceShortcut::Both && chordEnabled) {
+        if (isChord(pressedShortcuts_) && chordEnabled) {
             chordTimer_->setEnabled(false);
             deferredShortcut_ = VoiceShortcut::None;
             if (pressed == shortcuts_.hold) startShortcut(pressed);
@@ -484,6 +545,95 @@ private:
         auto &keyEvent = static_cast<fcitx::KeyEvent &>(event);
         const auto key = keyEvent.origKey();
         const bool repeat = keyEvent.rawKey().states().test(fcitx::KeyState::Repeat);
+        const auto modifier = echoflow::shortcutModifierFromKeySym(key.sym());
+        const int captureKey = key.code() ? key.code() : static_cast<int>(key.sym());
+        echoflow::ShortcutCaptureRequest captureRequest;
+        if (readShortcutCaptureRequest(&captureRequest)) {
+            if (captureToken_ != captureRequest.token) {
+                captureToken_ = captureRequest.token;
+                captureState_.reset();
+            }
+            const unsigned bit = static_cast<unsigned>(modifier);
+            if (bit) {
+                if (!keyEvent.isRelease()) {
+                    captureState_.press(modifier);
+                    capturedShortcutKeys_.insert(captureKey);
+                } else {
+                    capturedShortcutKeys_.erase(captureKey);
+                    const auto shortcut = captureState_.release(modifier);
+                    if (shortcut) {
+                        echoflow::ShortcutCaptureRequest taken;
+                        if (readShortcutCaptureRequest(&taken, true, captureToken_))
+                            sendFocusCommand("SHORTCUT_CAPTURE " + taken.target + " " + taken.token + " "
+                                + echoflow::voiceShortcutId(*shortcut));
+                        captureToken_.clear();
+                    }
+                }
+                keyEvent.filterAndAccept();
+                return;
+            }
+            const auto shortcut = captureState_.key(key.sym());
+            const bool editKey = echoflow::isShortcutCaptureEditKey(key.sym(), captureState_.hasModifiers());
+            if (!keyEvent.isRelease() && !repeat && (shortcut || !editKey)) {
+                echoflow::ShortcutCaptureRequest taken;
+                if (readShortcutCaptureRequest(&taken, true, captureToken_)) {
+                    capturedShortcutKeys_.insert(captureKey);
+                    sendFocusCommand("SHORTCUT_CAPTURE " + taken.target + " " + taken.token + " "
+                        + (shortcut ? echoflow::voiceShortcutId(*shortcut) : "invalid"));
+                }
+                captureToken_.clear();
+                captureState_.reset();
+                keyEvent.filterAndAccept();
+                return;
+            }
+        } else {
+            captureToken_.clear();
+            captureState_.reset();
+        }
+        if (capturedShortcutKeys_.count(captureKey)) {
+            if (keyEvent.isRelease()) capturedShortcutKeys_.erase(captureKey);
+            keyEvent.filterAndAccept();
+            return;
+        }
+        if (consumedShortcutKeys_.count(captureKey)) {
+            if (keyEvent.isRelease()) {
+                const auto request = shortcutHoldRequests_.find(captureKey);
+                shortcutReleases_.release(captureKey,
+                    request == shortcutHoldRequests_.end() ? 0 : request->second,
+                    fcitx::now(CLOCK_MONOTONIC));
+                updateShortcutReleaseTimer();
+            } else if (shortcutReleases_.press(captureKey)) {
+                updateShortcutReleaseTimer();
+            }
+            keyEvent.filterAndAccept();
+            return;
+        }
+        if (!keyEvent.isRelease() && !repeat && !handsFreeRequest_ && !handsFreeStopPending_) {
+            const auto candidate = echoflow::shortcutFromKeySym(pressedShortcuts_, key.sym());
+            const bool standaloneFunction = !pressedShortcuts_ && candidate
+                && echoflow::isFunctionShortcutKey(echoflow::shortcutKey(*candidate))
+                && !(keyEvent.rawKey().states() & fcitx::KeyState::SimpleMask);
+            if (standaloneFunction && keyEvent.inputContext() == focusedInputContext_) {
+                shortcuts_ = echoflow::readSessionVoiceShortcuts(runtimeDir());
+                if (shortcuts_.globalWakeup) keyboardGestureContext_ = keyEvent.inputContext();
+            }
+            if ((pressedShortcuts_ || standaloneFunction) && candidate
+                && shortcuts_.globalWakeup && keyEvent.inputContext() == keyboardGestureContext_) {
+                const auto pressed = *candidate;
+                if (pressed == shortcuts_.hold || pressed == shortcuts_.handsFree) {
+                    chordTimer_->setEnabled(false);
+                    deferredShortcut_ = VoiceShortcut::None;
+                    handsFreeTap_ = false;
+                    consumedShortcutKeys_.insert(captureKey);
+                    const auto previousRequest = holdRequest_;
+                    startShortcut(pressed);
+                    if (holdRequest_ && holdRequest_ != previousRequest)
+                        shortcutHoldRequests_[captureKey] = holdRequest_;
+                    keyEvent.filterAndAccept();
+                    return;
+                }
+            }
+        }
         const auto keyId = key.code() ? key.code() : static_cast<int>(key.sym());
         if (consumedEndKeys_.count(keyId)) {
             if (keyEvent.isRelease()) consumedEndKeys_.erase(keyId);
@@ -509,10 +659,8 @@ private:
             return;
         }
 
-        if (key.sym() == FcitxKey_Control_R || key.sym() == FcitxKey_Alt_R
-            || key.sym() == FcitxKey_ISO_Level3_Shift) {
-            handleShortcutModifier(key.sym() == FcitxKey_Control_R
-                ? VoiceShortcut::RightCtrl : VoiceShortcut::RightAlt, keyEvent);
+        if (modifier != VoiceShortcut::None) {
+            handleShortcutModifier(modifier, keyEvent);
             return;
         }
         if (!keyEvent.isRelease()) handsFreeTap_ = false;
@@ -789,7 +937,13 @@ private:
     unsigned pressedShortcuts_ = 0;
     bool shortcutTriggered_ = false;
     bool handsFreeTap_ = false;
-    bool consumeRightAltRelease_ = false;
+    unsigned consumedModifierMask_ = 0;
+    std::string captureToken_;
+    echoflow::ShortcutCaptureState captureState_;
+    std::set<int> capturedShortcutKeys_;
+    std::set<int> consumedShortcutKeys_;
+    std::map<int, std::uint64_t> shortcutHoldRequests_;
+    echoflow::ShortcutReleaseDebouncer shortcutReleases_;
     bool handsFreeStopPending_ = false;
     bool handsFreeFinalizing_ = false;
     bool suppressVoicePreview_ = false;
@@ -803,6 +957,7 @@ private:
     fcitx::InputContext *keyboardGestureContext_ = nullptr;
     std::set<int> consumedEndKeys_;
     std::unique_ptr<fcitx::EventSourceTime> chordTimer_;
+    std::unique_ptr<fcitx::EventSourceTime> shortcutReleaseTimer_;
     // program name -> monotonic timestamp of its first FOCUS in this run.
     std::map<std::string, int64_t> hintedPrograms_;
     std::map<std::string, int> liveInputContexts_;

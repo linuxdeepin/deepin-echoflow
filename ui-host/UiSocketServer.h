@@ -20,6 +20,7 @@ public:
 
 signals:
     void modelRequired();
+    void shortcutCaptured(const QString &key, const QString &token, const QString &shortcutId);
 
 private:
     bool bindSocket(const QString& path, int& fd, bool& bound, QString* error);

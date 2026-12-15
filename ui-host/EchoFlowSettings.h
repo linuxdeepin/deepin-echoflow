@@ -11,6 +11,7 @@
 #include <QMap>
 #include <QString>
 #include <QVariant>
+#include <QStringList>
 
 namespace Dtk {
 namespace Core {
@@ -19,6 +20,8 @@ class DSettingsOption;
 class QSettingBackend;
 }
 } // namespace Dtk
+
+class QTimer;
 
 namespace echoflow {
 
@@ -42,7 +45,15 @@ public:
     Dtk::Core::DSettingsOption *modelSelection(const ModelEntry &entry) const;
     std::filesystem::path modelDirectory(const ModelEntry &entry) const;
 
+signals:
+    void microphoneFallbackToSystem();
+
+private slots:
+    void audioPropertiesChanged(const QString &interface, const QVariantMap &changed, const QStringList &invalidated);
+    void refreshAudioSources();
+
 private:
+    void updateAudioSourceChoices();
     explicit EchoFlowSettings(QObject *parent = nullptr);
     ~EchoFlowSettings() override;
 
@@ -59,6 +70,10 @@ private:
     Dtk::Core::DSettings *dsettings_ = nullptr;
     Dtk::Core::QSettingBackend *backend_ = nullptr;
     QString configPath_;
+    QMap<QString, QString> audioSources_;
+    QTimer *audioRefreshTimer_ = nullptr;
+    bool audioRefreshRunning_ = false;
+    bool audioRefreshAgain_ = false;
 };
 
 } // namespace echoflow

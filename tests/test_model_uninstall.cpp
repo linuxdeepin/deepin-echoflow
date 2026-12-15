@@ -5,45 +5,210 @@
 #include "ModelRowWidget.h"
 #include "ModelUseLock.h"
 #include "SettingsDialog.h"
+#include "SettingsViewModel.h"
+#include "ShortcutCaptureRequest.h"
 
 #include <DDialog>
+#include <DIconTheme>
+#include <DGuiApplicationHelper>
 #include <DSettings>
 #include <DSettingsOption>
 #include <QApplication>
-#include <QCheckBox>
-#include <QComboBox>
+#include <QColor>
+#include <QCursor>
+#include <QScreen>
+#include <QScopeGuard>
 #include <QDir>
 #include <QFile>
 #include <QLabel>
 #include <QPushButton>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QQuickView>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickItem>
 #include <QTimer>
 #include <QToolButton>
 #include <QtTest>
 
 #include <fstream>
+#include <functional>
 
 using namespace echoflow;
+
+class FakeShortcutCaptureGuard : public ShortcutCaptureGuard {
+public:
+    explicit FakeShortcutCaptureGuard(QObject *parent) : ShortcutCaptureGuard(parent) {}
+    StartResult result = StartResult::Active;
+    int starts = 0;
+    int stops = 0;
+    StartResult start(QWindow *) override { ++starts; return result; }
+    void stop() override { ++stops; }
+    void confirm() { emit activated(); }
+    void interrupt() { emit lost(); }
+};
+
+static FakeShortcutCaptureGuard *useFakeShortcutGuard(SettingsViewModel *viewModel) {
+    auto *guard = new FakeShortcutCaptureGuard(viewModel);
+    viewModel->setShortcutCaptureGuard(guard);
+    return guard;
+}
 
 class TestModelUninstall : public QObject {
     Q_OBJECT
 
 private slots:
     void initTestCase();
+    void cleanupTestCase();
+    void requestedSettingsDefaults();
+    void recognitionLanguageChoices();
+    void microphoneHotplugFallsBackToSystem();
     void downloadButtonKeepsItsLabel();
     void polishRequiresInstalledModel();
     void keyboardShortcutPickersAvoidConflicts();
+    void shortcutCaptureLifecycle();
+    void shortcutConflictActions();
+    void systemShortcutConflicts();
+    void shortcutCaptureGuardLifecycle();
+    void shortcutCaptureGuardCleanup();
+    void shortcutCaptureRejectsStaleResults();
+    void settingsPagesMatchDesign();
+    void polishSectionTitleAndHintAlign();
+    void modelActionShowsErrors();
+    void titleBarAndSidebarUseAlignedSplit();
+    void settingsWindowInitiallyCentered();
+    void settingsColorsFollowTheme();
+    void downloadProgressRendersSmallValues();
+    void qmlUninstallConfirmation();
     void uninstallSelectedModel_data();
     void uninstallSelectedModel();
 
 private:
     QTemporaryDir configDirectory_;
+    QTemporaryDir audioToolsDirectory_;
+    QString audioSourcesPath_;
+    QByteArray originalPath_;
 };
 
 void TestModelUninstall::initTestCase() {
     QVERIFY(configDirectory_.isValid());
+    QVERIFY(audioToolsDirectory_.isValid());
+    originalPath_ = qgetenv("PATH");
+    audioSourcesPath_ = audioToolsDirectory_.filePath(QStringLiteral("sources"));
+    QFile sources(audioSourcesPath_);
+    QVERIFY(sources.open(QIODevice::WriteOnly));
+    sources.close();
+    QFile pactl(audioToolsDirectory_.filePath(QStringLiteral("pactl")));
+    QVERIFY(pactl.open(QIODevice::WriteOnly));
+    pactl.write("#!/bin/sh\ncat '");
+    pactl.write(audioSourcesPath_.toUtf8());
+    pactl.write("'\n");
+    pactl.close();
+    QVERIFY(pactl.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    qputenv("PATH", audioToolsDirectory_.path().toUtf8() + ':' + originalPath_);
+    auto iconPaths = Dtk::Gui::DIconTheme::dciThemeSearchPaths();
+    iconPaths.prepend(QStringLiteral(":/dsg"));
+    Dtk::Gui::DIconTheme::setDciThemeSearchPaths(iconPaths);
     QVERIFY(EchoFlowSettings::instance()->init(configDirectory_.filePath(QStringLiteral("config.ini"))));
+}
+
+void TestModelUninstall::cleanupTestCase() {
+    qputenv("PATH", originalPath_);
+}
+
+void TestModelUninstall::requestedSettingsDefaults() {
+    auto *settings = EchoFlowSettings::instance()->dsettings();
+    const auto mirror = settings->option(QStringLiteral("basic.model.mirror"));
+    const auto focusHint = settings->option(QStringLiteral("basic.interaction.focus_hint"));
+    QVERIFY(mirror && focusHint);
+    QCOMPARE(mirror->value().toString(), QStringLiteral("hf-mirror"));
+    QCOMPARE(focusHint->value().toBool(), false);
+
+    const QSettings saved(configDirectory_.filePath(QStringLiteral("config.ini")), QSettings::IniFormat);
+    QCOMPARE(saved.value(QStringLiteral("basic.model.mirror/value")).toString(), QStringLiteral("hf-mirror"));
+    QVERIFY(saved.contains(QStringLiteral("basic.interaction.focus_hint/value")));
+    QCOMPARE(saved.value(QStringLiteral("basic.interaction.focus_hint/value")).toBool(), false);
+}
+
+void TestModelUninstall::recognitionLanguageChoices() {
+    auto *settings = EchoFlowSettings::instance()->dsettings();
+    SettingsDialog dialog(settings, configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
+    QVERIFY(bridge);
+    const auto choices = bridge->choices(QStringLiteral("basic.recognition.language"));
+    const QStringList expected{QString(), QStringLiteral("Chinese"), QStringLiteral("English"),
+                               QStringLiteral("Spanish"), QStringLiteral("Portuguese"),
+                               QStringLiteral("French"), QStringLiteral("Italian")};
+    QCOMPARE(choices.size(), expected.size());
+    for (qsizetype i = 0; i < choices.size(); ++i)
+        QCOMPARE(choices.at(i).toMap().value(QStringLiteral("key")).toString(), expected.at(i));
+    QCOMPARE(choices.first().toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Follow system language"));
+    QCOMPARE(settings->option(QStringLiteral("basic.recognition.language"))->value().toString(), QString());
+}
+
+void TestModelUninstall::microphoneHotplugFallsBackToSystem() {
+    auto writeDevices = [&](const QByteArray &contents) {
+        QFile output(audioSourcesPath_);
+        if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+        return output.write(contents) == contents.size();
+    };
+    const QByteArray connected("Source #1\n    Name: test.microphone\n    Description: Test microphone\n");
+    QVERIFY(writeDevices(connected));
+
+    auto *settings = EchoFlowSettings::instance();
+    auto option = settings->dsettings()->option(QStringLiteral("basic.recording.source"));
+    QVERIFY(option);
+    option->setValue(QString());
+    SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
+    QVERIFY(bridge);
+    QSignalSpy changes(bridge, &SettingsViewModel::valuesChanged);
+    QSignalSpy fallback(settings, &EchoFlowSettings::microphoneFallbackToSystem);
+    const auto notify = [&] {
+        return QMetaObject::invokeMethod(settings, "audioPropertiesChanged", Qt::DirectConnection,
+            Q_ARG(QString, QStringLiteral("org.deepin.dde.Audio1")),
+            Q_ARG(QVariantMap, (QVariantMap{{QStringLiteral("CardsWithoutUnavailable"), QStringLiteral("[]")}})),
+            Q_ARG(QStringList, QStringList{}));
+    };
+    const auto labelFor = [&] {
+        for (const auto &choice : bridge->choices(QStringLiteral("basic.recording.source"))) {
+            const auto item = choice.toMap();
+            if (item.value(QStringLiteral("key")).toString() == QLatin1String("test.microphone"))
+                return item.value(QStringLiteral("label")).toString();
+        }
+        return QString();
+    };
+    QVERIFY(notify());
+    QTRY_COMPARE(labelFor(), QStringLiteral("Test microphone"));
+    auto choices = bridge->choices(QStringLiteral("basic.recording.source"));
+    QCOMPARE(choices.size(), 2);
+    QCOMPARE(choices.first().toMap().value(QStringLiteral("label")).toString(), QStringLiteral("System microphone"));
+    QCOMPARE(choices.at(1).toMap().value(QStringLiteral("key")).toString(), QStringLiteral("test.microphone"));
+    option->setValue(QStringLiteral("test.microphone"));
+    QVERIFY(writeDevices({}));
+    changes.clear();
+    QVERIFY(notify());
+    QTRY_COMPARE(option->value().toString(), QString());
+    QCOMPARE(labelFor(), QString());
+    QCOMPARE(fallback.size(), 1);
+    QVERIFY(!changes.isEmpty());
+    choices = bridge->choices(QStringLiteral("basic.recording.source"));
+    QCOMPARE(choices.size(), 1);
+    const auto defaultChoice = choices.first().toMap();
+    QCOMPARE(defaultChoice.value(QStringLiteral("key")).toString(), QString());
+    QCOMPARE(defaultChoice.value(QStringLiteral("label")).toString(), QStringLiteral("System microphone"));
+    QVERIFY(writeDevices(connected));
+    QVERIFY(notify());
+    QTRY_COMPARE(labelFor(), QStringLiteral("Test microphone"));
+    choices = bridge->choices(QStringLiteral("basic.recording.source"));
+    QCOMPARE(choices.size(), 2);
+    QCOMPARE(choices.first().toMap().value(QStringLiteral("label")).toString(), QStringLiteral("System microphone"));
+    QCOMPARE(option->value().toString(), QString());
+    QCOMPARE(fallback.size(), 1);
 }
 
 void TestModelUninstall::downloadButtonKeepsItsLabel() {
@@ -101,64 +266,848 @@ void TestModelUninstall::polishRequiresInstalledModel() {
     QVERIFY(!enabled->value().toBool());
 
     SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
-    auto *checkBox = dialog.findChild<QCheckBox*>(QStringLiteral("polishEnabledCheckBox"));
-    QVERIFY(checkBox);
-    QVERIFY(!checkBox->text().isEmpty());
-    QVERIFY(!checkBox->isEnabled());
-    checkBox->click();
-    QVERIFY(!enabled->value().toBool());
+    QVERIFY(dialog.window());
+    QObject *polishSwitch = dialog.window()->findChild<QObject *>(QStringLiteral("polishEnabledSwitch"));
+    QVERIFY(polishSwitch);
+    QVERIFY(!polishSwitch->property("enabled").toBool());
 
     const auto &entry = polishModelCatalog().front();
     const auto directory = settings->modelDirectory(entry);
     std::filesystem::create_directories(directory);
-    for (const auto &file : entry.files) {
-        std::ofstream(directory / file).put('x');
-    }
-    // The coordinator reports success immediately when the target files exist.
+    for (const auto &file : entry.files) std::ofstream(directory / file).put('x');
     ModelDownloadCoordinator::instance()->start(entry, QString::fromStdString(directory.string()), {});
-    QVERIFY(checkBox->isEnabled());
-    QVERIFY(!checkBox->isChecked());
-    checkBox->click();
-    QVERIFY(enabled->value().toBool());
-    checkBox->click();
-    QVERIFY(!enabled->value().toBool());
+    QTRY_VERIFY(polishSwitch->property("enabled").toBool());
+    enabled->setValue(true);
+    QTRY_VERIFY(polishSwitch->property("checked").toBool());
+    enabled->setValue(false);
+    QTRY_VERIFY(!polishSwitch->property("checked").toBool());
 
-    for (const auto &file : entry.files) {
-        QVERIFY(std::filesystem::remove(directory / file));
-    }
-    checkBox->click();
-    QVERIFY(!checkBox->isEnabled());
-    QVERIFY(!checkBox->isChecked());
+    for (const auto &file : entry.files) QVERIFY(std::filesystem::remove(directory / file));
+    settings->refreshModelNameItems();
+    QTRY_VERIFY(!polishSwitch->property("enabled").toBool());
     QVERIFY(!enabled->value().toBool());
 }
 
 void TestModelUninstall::keyboardShortcutPickersAvoidConflicts() {
     auto *settings = EchoFlowSettings::instance();
     SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
-    QComboBox *holdPicker = nullptr;
-    QComboBox *handsFreePicker = nullptr;
+    QVERIFY(dialog.window());
+    auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
+    QVERIFY(bridge);
+    const auto contains = [](const QVariantList &items, const QString &key) {
+        for (const QVariant &item : items) if (item.toMap().value(QStringLiteral("key")).toString() == key) return true;
+        return false;
+    };
     const auto ctrl = QStringLiteral("right_ctrl");
     const auto alt = QStringLiteral("right_alt");
     const auto none = QStringLiteral("none");
-    for (auto *picker : dialog.findChildren<QComboBox*>()) {
-        if (picker->findData(alt) < 0) continue;
-        if (picker->currentData() == ctrl) holdPicker = picker;
-        if (picker->currentData() == none) handsFreePicker = picker;
-    }
-    QVERIFY(holdPicker && handsFreePicker);
-    QCOMPARE(handsFreePicker->findData(ctrl), -1);
-    holdPicker->setCurrentIndex(holdPicker->findData(alt));
-    QCOMPARE(handsFreePicker->findData(alt), -1);
-    QVERIFY(handsFreePicker->findData(ctrl) >= 0);
-    handsFreePicker->setCurrentIndex(handsFreePicker->findData(ctrl));
-    QCOMPARE(holdPicker->findData(ctrl), -1);
+    QVERIFY(contains(bridge->choices(QStringLiteral("basic.interaction.keyboard_hold")), ctrl));
+    QVERIFY(contains(bridge->choices(QStringLiteral("basic.interaction.keyboard_hands_free")), none));
+    bridge->setValue(QStringLiteral("basic.interaction.keyboard_hold"), alt);
+    QVERIFY(!contains(bridge->choices(QStringLiteral("basic.interaction.keyboard_hands_free")), alt));
+    QVERIFY(contains(bridge->choices(QStringLiteral("basic.interaction.keyboard_hands_free")), ctrl));
+    bridge->setValue(QStringLiteral("basic.interaction.keyboard_hands_free"), ctrl);
+    QVERIFY(!contains(bridge->choices(QStringLiteral("basic.interaction.keyboard_hold")), ctrl));
 
     const auto persisted = readVoiceShortcuts(settings->configPath().toStdString());
     QCOMPARE(persisted.hold, VoiceShortcut::RightAlt);
     QCOMPARE(persisted.handsFree, VoiceShortcut::RightCtrl);
     settings->dsettings()->reset();
-    QCOMPARE(holdPicker->currentData().toString(), ctrl);
-    QCOMPARE(handsFreePicker->currentData().toString(), none);
+    QCOMPARE(bridge->value(QStringLiteral("basic.interaction.keyboard_hold")).toString(), ctrl);
+    QCOMPARE(bridge->value(QStringLiteral("basic.interaction.keyboard_hands_free")).toString(), none);
+}
+
+
+void TestModelUninstall::shortcutCaptureLifecycle() {
+    auto *settings = EchoFlowSettings::instance();
+    settings->dsettings()->reset();
+    SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
+    QVERIFY(bridge);
+    useFakeShortcutGuard(bridge);
+    auto *label = dialog.window()->findChild<QObject *>(QStringLiteral("keyboard_holdShortcutLabel"));
+    QVERIFY(label);
+    const QString hold = QStringLiteral("basic.interaction.keyboard_hold");
+    const QString handsFree = QStringLiteral("basic.interaction.keyboard_hands_free");
+    const QString request = configDirectory_.filePath(QStringLiteral("deepin-echoflow-shortcut-capture"));
+    bridge->setSystemShortcutQuery([](const QString &, QObject *, SystemShortcutCallback done) {
+        done({true, {}});
+    });
+    QSignalSpy finished(bridge, &SettingsViewModel::shortcutCaptureFinished);
+
+    dialog.show();
+    auto *capture = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_holdShortcutCapture"));
+    auto *prompt = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_holdCapturePrompt"));
+    QVERIFY(capture && prompt);
+    QTRY_VERIFY(capture->isVisible() && capture->width() > 0);
+    const QPoint position = capture->mapToScene(QPointF(capture->width() / 2, capture->height() / 2)).toPoint();
+    QTest::mouseClick(dialog.window(), Qt::LeftButton, Qt::NoModifier, position);
+    QTRY_VERIFY(prompt->isVisible());
+    QTRY_VERIFY(QFile::exists(request));
+    bridge->applyShortcutCapture(hold, QStringLiteral("left_alt"));
+    QTRY_VERIFY(!prompt->isVisible());
+    QTRY_COMPARE(dialog.window()->findChild<QObject *>(QStringLiteral("keyboard_holdShortcutLabel"))->property("text").toString(), QStringLiteral("Left Alt"));
+
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    QVERIFY(QFile::exists(request));
+    bridge->applyShortcutCapture(hold, QStringLiteral("left_ctrl"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("left_ctrl"));
+    QTRY_COMPARE(dialog.window()->findChild<QObject *>(QStringLiteral("keyboard_holdShortcutLabel"))->property("text").toString(), QStringLiteral("Left Ctrl"));
+    QVERIFY(!QFile::exists(request));
+
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("left_ctrl"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    QCOMPARE(finished.last().at(1).toBool(), false);
+    QVERIFY(!finished.last().at(2).toString().isEmpty());
+
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(hold, QStringLiteral("right_alt"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("left_ctrl"));
+    bridge->cancelShortcutCapture(handsFree);
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_alt"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    QVERIFY(!QFile::exists(request));
+
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("combo_3_116"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("combo_3_116"));
+    QCOMPARE(readVoiceShortcuts(settings->configPath().toStdString()).handsFree, makeVoiceShortcut(3, 't'));
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    bridge->applyShortcutCapture(hold, QStringLiteral("right_ctrl"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("left_ctrl"));
+    QVERIFY(!finished.last().at(1).toBool());
+
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    bridge->applyShortcutCapture(hold, QStringLiteral("none"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("none"));
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    bridge->applyShortcutCapture(hold, QStringLiteral("combo_144_65474"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("combo_144_65474"));
+    QTRY_COMPARE(dialog.window()->findChild<QObject *>(QStringLiteral("keyboard_holdShortcutLabel"))->property("text").toString(),
+                 QStringLiteral("Left Shift + Right Super + F5"));
+    QCOMPARE(readVoiceShortcuts(settings->configPath().toStdString()).hold,
+             makeVoiceShortcut(static_cast<unsigned>(VoiceShortcut::LeftShift)
+                               | static_cast<unsigned>(VoiceShortcut::RightSuper), kFirstFunctionKey + 4));
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    bridge->applyShortcutCapture(hold, QStringLiteral("combo_0_65470"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("combo_0_65470"));
+    QTRY_COMPARE(dialog.window()->findChild<QObject *>(QStringLiteral("keyboard_holdShortcutLabel"))->property("text").toString(),
+                 QStringLiteral("F1"));
+    settings->dsettings()->reset();
+}
+
+
+void TestModelUninstall::shortcutConflictActions() {
+    auto *settings = EchoFlowSettings::instance();
+    settings->dsettings()->reset();
+    SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
+    QVERIFY(bridge);
+    useFakeShortcutGuard(bridge);
+    bridge->setSystemShortcutQuery([](const QString &, QObject *, SystemShortcutCallback done) {
+        done({true, {}});
+    });
+    dialog.show();
+    const QString hold = QStringLiteral("basic.interaction.keyboard_hold");
+    const QString handsFree = QStringLiteral("basic.interaction.keyboard_hands_free");
+    auto *background = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_hands_freeConflictBackground"));
+    auto *message = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_hands_freeConflictMessage"));
+    auto *label = dialog.window()->findChild<QObject *>(QStringLiteral("keyboard_hands_freeShortcutLabel"));
+    auto *cancel = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_hands_freeConflictCancel"));
+    auto *replace = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_hands_freeConflictReplace"));
+    QVERIFY(background && message && label && cancel && replace);
+    const auto click = [&dialog](QQuickItem *item) {
+        const auto point = item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+        QTest::mouseClick(dialog.window(), Qt::LeftButton, Qt::NoModifier, point);
+    };
+
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_ctrl"));
+    QTRY_VERIFY(background->isVisible() && message->isVisible());
+    QCOMPARE(label->property("text").toString(), QStringLiteral("Right Ctrl"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    click(cancel);
+    QTRY_VERIFY(!message->isVisible());
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_ctrl"));
+    QTRY_VERIFY(message->isVisible());
+    click(replace);
+    QTRY_VERIFY(!message->isVisible());
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("none"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("right_ctrl"));
+
+    settings->dsettings()->reset();
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_ctrl"));
+    bridge->setValue(hold, QStringLiteral("left_alt"));
+    bridge->replaceShortcutConflict(handsFree);
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("left_alt"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("right_ctrl"));
+    settings->dsettings()->reset();
+}
+
+
+void TestModelUninstall::systemShortcutConflicts() {
+    auto *settings = EchoFlowSettings::instance();
+    settings->dsettings()->reset();
+    SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
+    QVERIFY(bridge);
+    useFakeShortcutGuard(bridge);
+    dialog.show();
+    QStringList queries;
+    std::vector<SystemShortcutCallback> callbacks;
+    bridge->setSystemShortcutQuery([&](const QString &accelerator, QObject *, SystemShortcutCallback callback) {
+        queries << accelerator;
+        callbacks.push_back(std::move(callback));
+    });
+    const auto resetQueries = [&] { queries.clear(); callbacks.clear(); };
+    QSignalSpy finished(bridge, &SettingsViewModel::shortcutCaptureFinished);
+    const QString hold = QStringLiteral("basic.interaction.keyboard_hold");
+    const QString handsFree = QStringLiteral("basic.interaction.keyboard_hands_free");
+    auto *prompt = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_hands_freeCapturePrompt"));
+    auto *message = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_hands_freeConflictMessage"));
+    auto *name = dialog.window()->findChild<QObject *>(QStringLiteral("keyboard_hands_freeConflictName"));
+    auto *replace = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_hands_freeConflictReplace"));
+    QVERIFY(prompt && message && name && replace);
+
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("combo_12_97"));
+    QCOMPARE(queries, QStringList{QStringLiteral("<Control><Alt>A")});
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    QTRY_VERIFY(prompt->isVisible());
+    QCOMPARE(prompt->property("text").toString(), QStringLiteral("Checking system shortcuts..."));
+    callbacks[0]({true, QStringLiteral("Screenshot")});
+    QTRY_VERIFY(message->isVisible());
+    QCOMPARE(name->property("text").toString(), QStringLiteral("[Screenshot]"));
+    QVERIFY(!replace->isVisible());
+    bridge->replaceShortcutConflict(handsFree);
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    bridge->cancelShortcutConflict(handsFree);
+    QTRY_VERIFY(!message->isVisible());
+    resetQueries();
+
+    // The system reserves Super_L; capturing Super_R must still report it.
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_super"));
+    QCOMPARE(queries, (QStringList{QStringLiteral("Super_R"), QStringLiteral("Super_L")}));
+    QCOMPARE(callbacks.size(), size_t(2));
+    callbacks[0]({true, {}});
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    QVERIFY(prompt->isVisible());
+    callbacks[1]({true, QStringLiteral("Launcher")});
+    QTRY_VERIFY(message->isVisible());
+    QCOMPARE(name->property("text").toString(), QStringLiteral("[Launcher]"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    bridge->cancelShortcutConflict(handsFree);
+    resetQueries();
+
+    // A successful check waits for both sides and retains the selected side.
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_alt"));
+    QCOMPARE(queries, (QStringList{QStringLiteral("Alt_R"), QStringLiteral("Alt_L")}));
+    callbacks[1]({true, {}});
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    callbacks[0]({true, {}});
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("right_alt"));
+    bridge->setValue(handsFree, QStringLiteral("none"));
+    resetQueries();
+
+    // If the service is absent, keep local conflict checks and permit the shortcut.
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("left_super"));
+    QCOMPARE(callbacks.size(), size_t(2));
+    callbacks[0]({false, {}, true});
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    callbacks[1]({false, {}, true});
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("left_super"));
+    QVERIFY(finished.last().at(1).toBool());
+    QVERIFY(!finished.last().at(2).toString().isEmpty());
+    bridge->setValue(handsFree, QStringLiteral("none"));
+    resetQueries();
+
+    // A conflict from another lookup still wins over an unavailable reply.
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_super"));
+    callbacks[0]({false, {}, true});
+    callbacks[1]({true, QStringLiteral("Launcher")});
+    QTRY_VERIFY(message->isVisible());
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    bridge->cancelShortcutConflict(handsFree);
+    resetQueries();
+
+    // A failed lookup cannot be overridden by a successful sibling lookup.
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("left_super"));
+    callbacks[0]({false, {}});
+    callbacks[1]({true, {}});
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    QVERIFY(!finished.last().at(2).toString().isEmpty());
+    resetQueries();
+
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("left_super"));
+    QCOMPARE(queries, (QStringList{QStringLiteral("Super_L"), QStringLiteral("Super_R")}));
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    callbacks[0]({true, {}});
+    callbacks[1]({true, QStringLiteral("Launcher")});
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    QVERIFY(!message->isVisible());
+    bridge->cancelShortcutCapture(hold);
+    resetQueries();
+
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("combo_0_65470"));
+    QCOMPARE(queries, QStringList{QStringLiteral("F1")});
+    callbacks[0]({false, {}});
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    QVERIFY(!finished.last().at(2).toString().isEmpty());
+    resetQueries();
+
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_ctrl"));
+    QTRY_VERIFY(message->isVisible());
+    bridge->replaceShortcutConflict(handsFree);
+    QCOMPARE(queries, (QStringList{QStringLiteral("Control_R"), QStringLiteral("Control_L")}));
+    callbacks[0]({true, {}});
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    callbacks[1]({true, QStringLiteral("System action")});
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    QCOMPARE(name->property("text").toString(), QStringLiteral("[System action]"));
+    bridge->cancelShortcutConflict(handsFree);
+    resetQueries();
+
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("combo_12_97"));
+    bridge->setValue(hold, QStringLiteral("left_ctrl"));
+    callbacks[0]({true, {}});
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    QTRY_VERIFY(message->isVisible());
+    QVERIFY(replace->isVisible());
+    bridge->cancelShortcutConflict(handsFree);
+    resetQueries();
+
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("combo_3_116"));
+    bridge->setValue(handsFree, QStringLiteral("left_alt"));
+    callbacks[0]({true, {}});
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("left_alt"));
+    QVERIFY(!finished.last().at(2).toString().isEmpty());
+    settings->dsettings()->reset();
+    resetQueries();
+    QVERIFY(bridge->beginShortcutCapture(handsFree));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("combo_12_46"));
+    QCOMPARE(queries, (QStringList{QStringLiteral("<Control><Alt>period"), QStringLiteral("<Control><Alt>.")}));
+    callbacks[0]({true, {}});
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    callbacks[1]({true, QStringLiteral("Shutdown")});
+    QTRY_VERIFY(message->isVisible());
+    QCOMPARE(name->property("text").toString(), QStringLiteral("[Shutdown]"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
+    bridge->cancelShortcutConflict(handsFree);
+    settings->dsettings()->reset();
+}
+
+void TestModelUninstall::shortcutCaptureGuardLifecycle() {
+    auto *settings = EchoFlowSettings::instance();
+    settings->dsettings()->reset();
+    SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
+    QVERIFY(bridge);
+    auto *guard = useFakeShortcutGuard(bridge);
+    bridge->setSystemShortcutQuery([](const QString &, QObject *, SystemShortcutCallback done) { done({true, {}}); });
+    const QString hold = QStringLiteral("basic.interaction.keyboard_hold");
+    const QString request = configDirectory_.filePath(QStringLiteral("deepin-echoflow-shortcut-capture"));
+    QSignalSpy ready(bridge, &SettingsViewModel::shortcutCaptureReady);
+    QSignalSpy finished(bridge, &SettingsViewModel::shortcutCaptureFinished);
+    dialog.show();
+    auto *capture = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_holdShortcutCapture"));
+    auto *prompt = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_holdCapturePrompt"));
+    QVERIFY(capture && prompt);
+    QTRY_VERIFY(capture->isVisible() && capture->width() > 0);
+    const auto point = capture->mapToScene(QPointF(capture->width() / 2, capture->height() / 2)).toPoint();
+
+    guard->result = ShortcutCaptureGuard::StartResult::Pending;
+    QTest::mouseClick(dialog.window(), Qt::LeftButton, Qt::NoModifier, point);
+    QTRY_VERIFY(bridge->shortcutCapturePreparing(hold));
+    QTRY_VERIFY(prompt->isVisible());
+    QCOMPARE(prompt->property("text").toString(), QStringLiteral("Preparing keyboard capture..."));
+    QVERIFY(!QFile::exists(request));
+    bridge->applyShortcutCapture(hold, QStringLiteral("left_alt"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    guard->confirm();
+    QVERIFY(!bridge->shortcutCapturePreparing(hold));
+    QTRY_COMPARE(prompt->property("text").toString(), QStringLiteral("Please re-enter the shortcut"));
+    QVERIFY(QFile::exists(request));
+    QCOMPARE(ready.size(), 1);
+    guard->interrupt();
+    QVERIFY(!QFile::exists(request));
+    QCOMPARE(guard->stops, 1);
+    QVERIFY(!finished.last().at(2).toString().isEmpty());
+
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    bridge->cancelShortcutCapture(hold);
+    QCOMPARE(guard->stops, 2);
+    guard->confirm();
+    QVERIFY(!QFile::exists(request));
+    QCOMPARE(ready.size(), 1);
+
+    guard->result = ShortcutCaptureGuard::StartResult::Failed;
+    QVERIFY(!bridge->beginShortcutCapture(hold));
+    QVERIFY(!QFile::exists(request));
+    QCOMPARE(guard->stops, 3);
+    QVERIFY(!finished.last().at(2).toString().isEmpty());
+
+    guard->result = ShortcutCaptureGuard::StartResult::Active;
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    QVERIFY(QFile::exists(request));
+    dialog.window()->hide();
+    QVERIFY(!QFile::exists(request));
+    QCOMPARE(guard->stops, 4);
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    QVERIFY(QFile::exists(request));
+    auto *timeout = bridge->findChild<QTimer *>(QStringLiteral("shortcutCaptureTimeout"));
+    QVERIFY(timeout && timeout->isActive());
+    timeout->setInterval(1);
+    QTRY_VERIFY(!QFile::exists(request));
+    QCOMPARE(guard->stops, 5);
+    QVERIFY(!finished.last().at(2).toString().isEmpty());
+
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    QVERIFY(QFile::exists(request));
+    bridge->applyShortcutCapture(hold, QStringLiteral("left_alt"));
+    QVERIFY(!QFile::exists(request));
+    QCOMPARE(guard->stops, 6);
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("left_alt"));
+    settings->dsettings()->reset();
+}
+
+
+void TestModelUninstall::shortcutCaptureGuardCleanup() {
+    auto *settings = EchoFlowSettings::instance();
+    const QString hold = QStringLiteral("basic.interaction.keyboard_hold");
+    const QString request = configDirectory_.filePath(QStringLiteral("deepin-echoflow-shortcut-capture"));
+    FakeShortcutCaptureGuard guard(nullptr);
+    {
+        SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+        QVERIFY(dialog.window());
+        auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
+        QVERIFY(bridge);
+        bridge->setShortcutCaptureGuard(&guard);
+        QVERIFY(bridge->beginShortcutCapture(hold));
+        QVERIFY(QFile::exists(request));
+    }
+    QVERIFY(!QFile::exists(request));
+    QCOMPARE(guard.stops, 1);
+
+    {
+        const QString missing = configDirectory_.filePath(QStringLiteral("missing-parent/control.sock"));
+        SettingsDialog dialog(settings->dsettings(), missing);
+        QVERIFY(dialog.window());
+        auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
+        QVERIFY(bridge);
+        auto *fake = useFakeShortcutGuard(bridge);
+        QSignalSpy finished(bridge, &SettingsViewModel::shortcutCaptureFinished);
+        QVERIFY(!bridge->beginShortcutCapture(hold));
+        QCOMPARE(fake->stops, 1);
+        QVERIFY(!finished.last().at(2).toString().isEmpty());
+    }
+    if (QGuiApplication::platformName() == QLatin1String("offscreen")) {
+        SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+        QVERIFY(dialog.window());
+        auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
+        QVERIFY(bridge);
+        QSignalSpy finished(bridge, &SettingsViewModel::shortcutCaptureFinished);
+        bridge->setSystemShortcutQuery([](const QString &, QObject *, SystemShortcutCallback done) { done({true, {}}); });
+        dialog.show();
+        auto *capture = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_holdShortcutCapture"));
+        auto *picker = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_holdFallbackPicker"));
+        QVERIFY(capture && picker);
+        QTRY_VERIFY(capture->isVisible() && capture->width() > 0);
+        const auto point = capture->mapToScene(QPointF(capture->width() / 2, capture->height() / 2)).toPoint();
+        QTest::mouseClick(dialog.window(), Qt::LeftButton, Qt::NoModifier, point);
+        QTRY_VERIFY(picker->isVisible());
+        QVERIFY(!QFile::exists(request));
+        QVERIFY(!finished.last().at(2).toString().isEmpty());
+        bridge->chooseShortcut(hold, QStringLiteral("left_alt"));
+        QCOMPARE(bridge->value(hold).toString(), QStringLiteral("left_alt"));
+        QVERIFY(bridge->chooseShortcutText(hold, QStringLiteral("Left Ctrl + F")));
+        QCOMPARE(bridge->value(hold).toString(), QStringLiteral("combo_4_102"));
+        QVERIFY(bridge->chooseShortcutText(hold, QStringLiteral("Left Shift + Space")));
+        QCOMPARE(bridge->value(hold).toString(), QStringLiteral("combo_16_32"));
+        QVERIFY(bridge->chooseShortcutText(hold, QStringLiteral("right_super + F5")));
+        QCOMPARE(bridge->value(hold).toString(), QStringLiteral("combo_128_65474"));
+        QVERIFY(bridge->chooseShortcutText(hold, QStringLiteral("Left Ctrl + +")));
+        QCOMPARE(bridge->value(hold).toString(), QStringLiteral("combo_4_43"));
+        QVERIFY(!bridge->chooseShortcutText(hold, QStringLiteral("Ctrl + F")));
+        QVERIFY(!bridge->chooseShortcutText(hold, QStringLiteral("Left Shift + Tab")));
+        QVERIFY(!bridge->chooseShortcutText(hold, QStringLiteral("Left Ctrl +")));
+        QVERIFY(!bridge->chooseShortcutText(hold, QStringLiteral("Left Ctrl ++ F")));
+        QCOMPARE(bridge->value(hold).toString(), QStringLiteral("combo_4_43"));
+        auto *custom = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_holdCustomShortcut"));
+        auto *customDialog = dialog.window()->findChild<QObject *>(QStringLiteral("keyboard_holdCustomDialog"));
+        auto *customText = dialog.window()->findChild<QObject *>(QStringLiteral("keyboard_holdCustomText"));
+        auto *customApply = dialog.window()->findChild<QObject *>(QStringLiteral("keyboard_holdCustomApply"));
+        auto *customError = dialog.window()->findChild<QObject *>(QStringLiteral("keyboard_holdCustomError"));
+        QVERIFY(custom && customDialog && customText && customApply && customError);
+        QTRY_VERIFY(custom->isVisible());
+        const auto customPoint = custom->mapToScene(QPointF(custom->width() / 2, custom->height() / 2)).toPoint();
+        QTest::mouseClick(dialog.window(), Qt::LeftButton, Qt::NoModifier, customPoint);
+        QTRY_VERIFY(customDialog->property("visible").toBool());
+        customText->setProperty("text", QStringLiteral("Ctrl + F"));
+        QVERIFY(QMetaObject::invokeMethod(customApply, "clicked"));
+        QVERIFY(customError->property("visible").toBool());
+        customText->setProperty("text", QStringLiteral("Left Ctrl + F"));
+        QVERIFY(QMetaObject::invokeMethod(customApply, "clicked"));
+        QTRY_VERIFY(!customDialog->property("visible").toBool());
+        QCOMPARE(bridge->value(hold).toString(), QStringLiteral("combo_4_102"));
+        useFakeShortcutGuard(bridge);
+        auto *retry = dialog.window()->findChild<QQuickItem *>(QStringLiteral("keyboard_holdCaptureRetry"));
+        QVERIFY(retry);
+        QTRY_VERIFY(retry->isVisible());
+        const auto retryPoint = retry->mapToScene(QPointF(retry->width() / 2, retry->height() / 2)).toPoint();
+        QTest::mouseClick(dialog.window(), Qt::LeftButton, Qt::NoModifier, retryPoint);
+        QTRY_VERIFY(QFile::exists(request));
+        bridge->cancelShortcutCapture(hold);
+        settings->dsettings()->reset();
+    }
+}
+
+
+void TestModelUninstall::shortcutCaptureRejectsStaleResults() {
+    auto *settings = EchoFlowSettings::instance();
+    settings->dsettings()->reset();
+    SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
+    QVERIFY(bridge);
+    useFakeShortcutGuard(bridge);
+    bridge->setSystemShortcutQuery([](const QString &, QObject *, SystemShortcutCallback done) { done({true, {}}); });
+    const QString hold = QStringLiteral("basic.interaction.keyboard_hold");
+    const QString path = configDirectory_.filePath(QStringLiteral("deepin-echoflow-shortcut-capture"));
+    const auto readToken = [&] {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) return QString();
+        ShortcutCaptureRequest request;
+        const QByteArray data = file.readAll();
+        return parseShortcutCaptureRequest(std::string_view(data.constData(), data.size()), &request)
+            ? QString::fromStdString(request.token) : QString();
+    };
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    const QString oldToken = readToken();
+    QVERIFY(!oldToken.isEmpty());
+    bridge->cancelShortcutCapture(hold);
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    const QString currentToken = readToken();
+    QVERIFY(!currentToken.isEmpty());
+    QVERIFY(currentToken != oldToken);
+    bridge->applyCapturedShortcut(hold, oldToken, QStringLiteral("left_alt"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    QVERIFY(QFile::exists(path));
+    bridge->applyCapturedShortcut(hold, currentToken, QStringLiteral("left_alt"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("left_alt"));
+    QVERIFY(!QFile::exists(path));
+    settings->dsettings()->reset();
+    QSignalSpy finished(bridge, &SettingsViewModel::shortcutCaptureFinished);
+    QVERIFY(bridge->beginShortcutCapture(hold));
+    const QString invalidToken = readToken();
+    bridge->applyCapturedShortcut(hold, invalidToken, QStringLiteral("invalid"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    QVERIFY(!QFile::exists(path));
+    QVERIFY(!finished.last().at(2).toString().isEmpty());
+    settings->dsettings()->reset();
+}
+
+void TestModelUninstall::settingsPagesMatchDesign() {
+    auto *settings = EchoFlowSettings::instance();
+    settings->dsettings()->reset();
+    SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    dialog.show();
+    auto *navigation = dialog.window()->findChild<QObject *>(QStringLiteral("settingsNavigation"));
+    auto *voice = dialog.window()->findChild<QQuickItem *>(QStringLiteral("voiceOptionsCard"));
+    auto *polish = dialog.window()->findChild<QQuickItem *>(QStringLiteral("polishModelCard"));
+    QVERIFY(navigation && voice && polish);
+    QCOMPARE(navigation->property("count").toInt(), 2);
+    QVERIFY(!dialog.window()->findChild<QObject *>(QStringLiteral("advancedSettingsPage")));
+    QTRY_VERIFY(voice->isVisible());
+    QVERIFY(!polish->isVisible());
+    QVERIFY(dialog.window()->setProperty("currentPage", 1));
+    QTRY_VERIFY(polish->isVisible());
+    QVERIFY(!voice->isVisible());
+    settings->dsettings()->option(QStringLiteral("basic.interaction.global_wakeup"))->setValue(false);
+    QVERIFY(!settings->keyboardShortcuts().globalWakeup);
+    settings->dsettings()->reset();
+}
+
+void TestModelUninstall::polishSectionTitleAndHintAlign() {
+    SettingsDialog dialog(EchoFlowSettings::instance()->dsettings(),
+                          configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    auto *title = dialog.window()->findChild<QQuickItem *>(QStringLiteral("polishModelSectionTitle"));
+    auto *hint = dialog.window()->findChild<QQuickItem *>(QStringLiteral("polishModelPrerequisiteHint"));
+    QVERIFY(title && hint);
+    QCOMPARE(title->x(), hint->x());
+}
+
+void TestModelUninstall::modelActionShowsErrors() {
+    auto *settings = EchoFlowSettings::instance();
+    const auto &catalog = modelCatalog();
+    const auto selectedDirectory = settings->modelDirectory(catalog[0]);
+    const auto otherDirectory = settings->modelDirectory(catalog[1]);
+    std::filesystem::create_directories(selectedDirectory);
+    for (const auto &file : catalog[0].files) std::ofstream(selectedDirectory / file).put('x');
+    for (const auto &file : catalog[1].files) std::filesystem::remove(otherDirectory / file);
+    settings->refreshModelNameItems();
+    SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
+    QVERIFY(bridge);
+    QSignalSpy changed(bridge, &SettingsViewModel::modelsChanged);
+    const QString id = QString::fromStdString(catalog[0].id);
+    bridge->modelAction(id, QStringLiteral("uninstall"));
+    QVERIFY(changed.size() > 0);
+    bool sawError = false;
+    for (const QVariant &item : bridge->models(false)) {
+        const auto model = item.toMap();
+        if (model.value(QStringLiteral("id")).toString() == id)
+            sawError = model.value(QStringLiteral("error")).toString() == QStringLiteral("At least one model must remain installed.");
+    }
+    QVERIFY(sawError);
+    for (const auto &file : catalog[0].files) std::filesystem::remove(selectedDirectory / file);
+    settings->refreshModelNameItems();
+}
+
+
+void TestModelUninstall::settingsColorsFollowTheme() {
+    auto *helper = Dtk::Gui::DGuiApplicationHelper::instance();
+    const auto originalType = helper->paletteType();
+    const auto restore = qScopeGuard([helper, originalType] { helper->setPaletteType(originalType); });
+    helper->setPaletteType(Dtk::Gui::DGuiApplicationHelper::LightType);
+    SettingsDialog dialog(EchoFlowSettings::instance()->dsettings(),
+                          configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    dialog.show();
+    auto *card = dialog.window()->findChild<QObject *>(QStringLiteral("voiceOptionsCard"));
+    auto *sidebar = dialog.window()->findChild<QObject *>(QStringLiteral("settingsSidebar"));
+    auto *row = dialog.window()->findChild<QObject *>(QStringLiteral("holdShortcutRow"));
+    QVERIFY(card && sidebar && row);
+    auto *modelCard = dialog.window()->findChild<QQuickItem *>(QStringLiteral("recognitionModelCard"));
+    QVERIFY(modelCard);
+    auto *title = row->findChild<QObject *>(QStringLiteral("settingsOptionTitle"));
+    QVERIFY(title);
+    QTRY_VERIFY(!dialog.window()->property("darkTheme").toBool());
+    const QColor systemAccent = Dtk::Gui::DGuiApplicationHelper::instance()->applicationPalette(
+        Dtk::Gui::DGuiApplicationHelper::LightType).color(QPalette::Highlight);
+    QCOMPARE(dialog.window()->property("accent").value<QColor>(), systemAccent);
+    const std::function<QQuickItem *(QQuickItem *, const QString &)> findItem =
+        [&findItem](QQuickItem *parent, const QString &name) -> QQuickItem * {
+            if (parent->objectName() == name) return parent;
+            for (auto *child : parent->childItems()) {
+                if (auto *found = findItem(child, name)) return found;
+            }
+            return nullptr;
+        };
+    QQuickItem *selection = nullptr;
+    QQuickItem *selectionDot = nullptr;
+    QTRY_VERIFY((selection = findItem(qobject_cast<QQuickItem *>(modelCard), QStringLiteral("modelSelectionIndicator"))) != nullptr);
+    QTRY_VERIFY((selectionDot = findItem(qobject_cast<QQuickItem *>(modelCard), QStringLiteral("modelSelectionDot"))) != nullptr);
+    QCOMPARE(selection->property("selectionBorderColor").value<QColor>(), systemAccent);
+    QCOMPARE(selectionDot->property("color").value<QColor>(), systemAccent);
+    QCOMPARE(card->property("color").value<QColor>(), QColor(Qt::white));
+    const QColor lightSidebar = sidebar->property("color").value<QColor>();
+    QVERIFY(lightSidebar.blue() > lightSidebar.red());
+    QVERIFY(lightSidebar.alphaF() > 0.9 && lightSidebar.alphaF() < 1.0);
+    QVERIFY(title->property("color").value<QColor>().lightness() < 128);
+    helper->setPaletteType(Dtk::Gui::DGuiApplicationHelper::DarkType);
+    QTRY_VERIFY(dialog.window()->property("darkTheme").toBool());
+    QVERIFY(card->property("color").value<QColor>().alphaF() < 0.1);
+    const QColor darkSidebar = sidebar->property("color").value<QColor>();
+    QCOMPARE(darkSidebar, QColor::fromRgbF(0.063, 0.063, 0.063, 0.8));
+    const QColor darkPage = dialog.window()->property("pageColor").value<QColor>();
+    QCOMPARE(darkPage, QColor::fromRgbF(0.094, 0.094, 0.094, 0.85));
+    QVERIFY(darkSidebar != darkPage);
+    QVERIFY(title->property("color").value<QColor>().lightness() > 180);
+    helper->setPaletteType(Dtk::Gui::DGuiApplicationHelper::LightType);
+    QTRY_VERIFY(!dialog.window()->property("darkTheme").toBool());
+    QCOMPARE(card->property("color").value<QColor>(), QColor(Qt::white));
+}
+
+void TestModelUninstall::settingsWindowInitiallyCentered() {
+    SettingsDialog dialog(EchoFlowSettings::instance()->dsettings(),
+                          configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
+    if (!screen) screen = QGuiApplication::primaryScreen();
+    QVERIFY(screen);
+    const QRect area = screen->availableGeometry();
+    const QPoint expected(area.x() + (area.width() - dialog.window()->width()) / 2,
+                          area.y() + (area.height() - dialog.window()->height()) / 2);
+    dialog.show();
+    QTRY_VERIFY((dialog.window()->position() - expected).manhattanLength() <= 4);
+    const QPoint moved = expected + QPoint(15, 15);
+    dialog.window()->setPosition(moved);
+    dialog.show();
+    QCOMPARE(dialog.window()->position(), moved);
+}
+
+void TestModelUninstall::titleBarAndSidebarUseAlignedSplit() {
+    SettingsDialog dialog(EchoFlowSettings::instance()->dsettings(),
+                          configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    QObject *window = dialog.window();
+    QCOMPARE(dialog.window()->title(), QStringLiteral("EchoFlow Settings"));
+    dialog.show();
+    QTRY_VERIFY(dialog.window()->width() > 500);
+    auto *titleBar = window->findChild<QQuickItem *>(QStringLiteral("settingsTitleBar"));
+    auto *minimize = window->findChild<QQuickItem *>(QStringLiteral("settingsMinimizeButton"));
+    auto *close = window->findChild<QQuickItem *>(QStringLiteral("settingsCloseButton"));
+    auto *breadcrumb = window->findChild<QQuickItem *>(QStringLiteral("settingsTitleBarBreadcrumb"));
+    auto *body = window->findChild<QQuickItem *>(QStringLiteral("settingsBody"));
+    auto *sidebar = window->findChild<QQuickItem *>(QStringLiteral("settingsSidebar"));
+    auto *sidebarDivider = window->findChild<QQuickItem *>(QStringLiteral("settingsSidebarDivider"));
+    auto *splitterHandle = window->findChild<QQuickItem *>(QStringLiteral("settingsSplitterHandle"));
+    auto *pageScroll = window->findChild<QQuickItem *>(QStringLiteral("settingsPageScroll"));
+    auto *pageBackground = window->findChild<QQuickItem *>(QStringLiteral("settingsPageBackground"));
+    auto *recognitionCard = window->findChild<QQuickItem *>(QStringLiteral("recognitionModelCard"));
+    auto *voiceCard = window->findChild<QQuickItem *>(QStringLiteral("voiceOptionsCard"));
+    auto *voiceStatusCard = window->findChild<QQuickItem *>(QStringLiteral("voiceStatusCard"));
+    QVERIFY(titleBar && minimize && close && breadcrumb && body && sidebar && sidebarDivider);
+    QVERIFY(splitterHandle && pageScroll && pageBackground);
+    QVERIFY(sidebar->clip());
+    const std::function<QQuickItem *(QQuickItem *, const QString &)> findVisualItem =
+        [&findVisualItem](QQuickItem *parent, const QString &name) -> QQuickItem * {
+            if (parent->objectName() == name) return parent;
+            for (auto *child : parent->childItems()) {
+                if (auto *found = findVisualItem(child, name)) return found;
+            }
+            return nullptr;
+        };
+    QQuickItem *voiceIcon = nullptr;
+    QQuickItem *polishIcon = nullptr;
+    QTRY_VERIFY((voiceIcon = findVisualItem(sidebar, QStringLiteral("settingsNavigationIcon0"))) != nullptr);
+    QTRY_VERIFY((polishIcon = findVisualItem(sidebar, QStringLiteral("settingsNavigationIcon1"))) != nullptr);
+    QCOMPARE(voiceIcon->property("name").toString(), QStringLiteral("voice_input"));
+    QCOMPARE(polishIcon->property("name").toString(), QStringLiteral("sidebar_smart_polish"));
+    QCOMPARE(voiceIcon->width(), 16.0);
+    QCOMPARE(polishIcon->width(), 16.0);
+    QVERIFY(minimize->property("hoverEnabled").toBool());
+    QVERIFY(close->property("hoverEnabled").toBool());
+    QVERIFY(recognitionCard && voiceCard && voiceStatusCard);
+    QCOMPARE(titleBar->height(), 40.0);
+    QCOMPARE(body->y(), 0.0);
+    QCOMPARE(sidebarDivider->x(), 180.0);
+    QCOMPARE(sidebarDivider->width(), 0.0);
+    QCOMPARE(sidebarDivider->property("color").value<QColor>(), QColor(Qt::transparent));
+    QCOMPARE(breadcrumb->x(), 240.0);
+    QCOMPARE(recognitionCard->height(), 100.0);
+    QCOMPARE(voiceCard->height(), 150.0);
+    QCOMPARE(voiceStatusCard->height(), 80.0);
+    QVERIFY(voiceCard->height() > 100.0);
+
+    // The single titlebar breadcrumb marker and body pane track the same splitter.
+    QVERIFY(window->setProperty("splitterX", 230.0));
+    QTRY_COMPARE(sidebar->width(), 230.0);
+    QCOMPARE(sidebarDivider->x(), 230.0);
+    QCOMPARE(sidebar->width(), pageBackground->x());
+    QCOMPARE(pageScroll->x(), pageBackground->x());
+    QCOMPARE(breadcrumb->x(), 290.0);
+    QVERIFY(sidebar->isVisible());
+    QVERIFY(window->setProperty("splitterX", 900.0));
+    QTRY_VERIFY(sidebar->width() <= body->width() - 521.0);
+    QVERIFY(body->width() - pageScroll->x() >= 520.0);
+    QVERIFY(dialog.window()->flags().testFlag(Qt::Window));
+}
+
+void TestModelUninstall::downloadProgressRendersSmallValues() {
+    auto *settings = EchoFlowSettings::instance();
+    SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    dialog.show();
+    auto *engine = qmlEngine(dialog.window());
+    QVERIFY(engine);
+    QQmlComponent component(engine, QUrl(QStringLiteral("qrc:/qml/ModelCard.qml")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    QVariantMap card{{QStringLiteral("id"), QStringLiteral("qwen3-0.6b")},
+                     {QStringLiteral("name"), QStringLiteral("Model")},
+                     {QStringLiteral("installed"), false},
+                     {QStringLiteral("downloading"), true},
+                     {QStringLiteral("canUninstall"), false},
+                     {QStringLiteral("progress"), QStringLiteral("1.9 MB / 378.3 MB")},
+                     {QStringLiteral("progressValue"), 0.005},
+                     {QStringLiteral("progressIndeterminate"), false},
+                     {QStringLiteral("error"), QString()}};
+    auto *item = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
+        {QStringLiteral("bridge"), dialog.window()->property("settingsBridge")},
+        {QStringLiteral("accent"), dialog.window()->property("accent")},
+        {QStringLiteral("card"), card}}));
+    QVERIFY2(item, qPrintable(component.errorString()));
+    item->setParentItem(dialog.window()->contentItem());
+    item->setWidth(500);
+    auto *bar = item->findChild<QQuickItem *>(QStringLiteral("downloadProgressBar"));
+    auto *label = item->findChild<QObject *>(QStringLiteral("downloadProgressText"));
+    QVERIFY(bar && label);
+    QTRY_VERIFY(bar->width() > 0);
+    QTRY_VERIFY(qAbs(bar->property("value").toDouble() - bar->height() / bar->width()) < 0.0001);
+    QCOMPARE(label->property("text").toString(), QStringLiteral("1.9 MB / 378.3 MB"));
+    card[QStringLiteral("progressValue")] = 0.0;
+    item->setProperty("card", card);
+    QTRY_COMPARE(bar->property("value").toDouble(), 0.0);
+    card[QStringLiteral("progressIndeterminate")] = true;
+    item->setProperty("card", card);
+    QTRY_VERIFY(bar->property("indeterminate").toBool());
+    card[QStringLiteral("progressIndeterminate")] = false;
+    card[QStringLiteral("progressValue")] = 0.5;
+    item->setProperty("card", card);
+    QTRY_COMPARE(bar->property("value").toDouble(), 0.5);
+    QVERIFY(!bar->property("indeterminate").toBool());
+    delete item;
+}
+
+void TestModelUninstall::qmlUninstallConfirmation() {
+    auto *settings = EchoFlowSettings::instance();
+    const auto &model = polishModelCatalog().front();
+    const auto directory = settings->modelDirectory(model);
+    std::filesystem::create_directories(directory);
+    for (const auto &file : model.files) std::ofstream(directory / file).put('x');
+    settings->refreshModelNameItems();
+    SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
+    QVERIFY(dialog.window());
+    dialog.show();
+    auto *prompt = dialog.window()->findChild<QQuickWindow *>(QStringLiteral("modelUninstallDialog"));
+    QVERIFY(prompt);
+    auto *title = prompt->findChild<QObject *>(QStringLiteral("modelUninstallTitle"));
+    auto *message = prompt->findChild<QObject *>(QStringLiteral("modelUninstallMessage"));
+    auto *cancel = prompt->findChild<QObject *>(QStringLiteral("modelUninstallCancel"));
+    auto *confirm = prompt->findChild<QObject *>(QStringLiteral("modelUninstallConfirm"));
+    QVERIFY(title && message && cancel && confirm);
+    QCOMPARE(title->property("text").toString(), QStringLiteral("Uninstall model?"));
+    QCOMPARE(message->property("text").toString(), QStringLiteral("This action cannot be undone."));
+    QCOMPARE(prompt->modality(), Qt::WindowModal);
+    const QVariant id = QString::fromStdString(model.id);
+    QVERIFY(QMetaObject::invokeMethod(dialog.window(), "requestModelUninstall", Q_ARG(QVariant, id)));
+    QTRY_VERIFY(prompt->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+    QTRY_VERIFY(!prompt->isVisible());
+    QVERIFY(isModelPresent(directory, model));
+    QVERIFY(QMetaObject::invokeMethod(dialog.window(), "requestModelUninstall", Q_ARG(QVariant, id)));
+    QTRY_VERIFY(prompt->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(confirm, "clicked"));
+    QTRY_VERIFY(!prompt->isVisible());
+    QVERIFY(!isModelPresent(directory, model));
+    settings->dsettings()->reset();
 }
 
 void TestModelUninstall::uninstallSelectedModel_data() {
@@ -209,23 +1158,22 @@ void TestModelUninstall::uninstallSelectedModel() {
     }
     settings->refreshModelNameItems();
     SettingsDialog settingsDialog(settings->dsettings(), controlPath);
+    QVERIFY(settingsDialog.window());
     const QString selectedId = QString::fromStdString(selected.id);
     const QString replacementId = QString::fromStdString(replacement.id);
-    QComboBox *modelPicker = nullptr;
-    for (auto *combo : settingsDialog.findChildren<QComboBox*>()) {
-        if (combo->findData(selectedId) >= 0 && combo->findData(replacementId) >= 0) {
-            modelPicker = combo;
-            break;
-        }
-    }
-    QVERIFY(modelPicker);
-    modelPicker->setCurrentIndex(modelPicker->findData(replacementId));
+    option->setValue(replacementId);
     QVERIFY(uninstallButton->isVisible());
 
     const auto respondToConfirmation = [](int index) {
         QTimer::singleShot(0, [index] {
             auto *dialog = qobject_cast<Dtk::Widget::DDialog*>(QApplication::activeModalWidget());
             QVERIFY(dialog);
+            QCOMPARE(dialog->title(), QStringLiteral("Uninstall model?"));
+            QCOMPARE(dialog->message(), QStringLiteral("This action cannot be undone."));
+            QVERIFY(dialog->closeButtonVisible());
+            QCOMPARE(dialog->buttonCount(), 2);
+            QCOMPARE(dialog->getButton(0)->text(), QStringLiteral("Cancel"));
+            QCOMPARE(dialog->getButton(1)->text(), QStringLiteral("Uninstall"));
             auto *button = dialog->getButton(index);
             QVERIFY(button);
             button->click();
@@ -248,7 +1196,7 @@ void TestModelUninstall::uninstallSelectedModel() {
     }
     status = selectedRow.findChild<QLabel*>();
     QVERIFY(status && uninstallButton->isVisible());
-    modelPicker->setCurrentIndex(modelPicker->findData(selectedId));
+    option->setValue(selectedId);
 
     respondToConfirmation(0);
     uninstallButton->click();
@@ -277,7 +1225,7 @@ void TestModelUninstall::uninstallSelectedModel() {
     QCOMPARE(status->text(), QStringLiteral("Could not save the model settings."));
     QVERIFY(isModelPresent(selectedDirectory, selected));
     QCOMPARE(option->value().toString(), selectedId);
-    QCOMPARE(modelPicker->currentData().toString(), selectedId);
+    QCOMPARE(option->value().toString(), selectedId);
 
     respondToConfirmation(1);
     uninstallButton->click();
@@ -286,8 +1234,8 @@ void TestModelUninstall::uninstallSelectedModel() {
     QVERIFY(std::filesystem::exists(unrelatedFile));
     QVERIFY(uninstallButton->isHidden());
     QCOMPARE(option->value().toString(), replacementId);
-    QCOMPARE(modelPicker->currentData().toString(), replacementId);
-    QCOMPARE(modelPicker->findData(selectedId), -1);
+    QCOMPARE(option->value().toString(), replacementId);
+    QVERIFY(!option->data(QStringLiteral("items")).toMap().value(QStringLiteral("keys")).toStringList().contains(selectedId));
     QCOMPARE(option->data(QStringLiteral("items")).toMap().value(QStringLiteral("keys")).toStringList(),
              QStringList{replacementId});
     const auto streamOption = settings->dsettings()->option(
@@ -298,7 +1246,7 @@ void TestModelUninstall::uninstallSelectedModel() {
     settings->sync();
     QCOMPARE(streamOption->value(), streamOption->defaultValue());
     QCOMPARE(option->value().toString(), replacementId);
-    QCOMPARE(modelPicker->currentData().toString(), replacementId);
+    QCOMPARE(option->value().toString(), replacementId);
     QTRY_COMPARE(QSettings(configPath, QSettings::IniFormat)
                      .value(option->key() + QStringLiteral("/value")).toString(), replacementId);
 
@@ -314,18 +1262,18 @@ void TestModelUninstall::uninstallSelectedModel() {
     if (polish) {
         const auto enabled = settings->dsettings()->option(QStringLiteral("basic.polish.enabled"));
         QVERIFY(enabled);
-        auto *checkBox = settingsDialog.findChild<QCheckBox*>(QStringLiteral("polishEnabledCheckBox"));
-        QVERIFY(checkBox && checkBox->isEnabled());
-        checkBox->click();
-        QVERIFY(enabled->value().toBool());
+        QObject *polishSwitch = settingsDialog.window()->findChild<QObject *>(QStringLiteral("polishEnabledSwitch"));
+        QVERIFY(polishSwitch && polishSwitch->property("enabled").toBool());
+        enabled->setValue(true);
+        QVERIFY(polishSwitch->property("checked").toBool());
         respondToConfirmation(1);
         lastUninstallButton->click();
         QVERIFY(!isModelPresent(replacementDirectory, replacement));
         QVERIFY(option->value().toString().isEmpty());
         QVERIFY(!enabled->value().toBool());
-        QVERIFY(!checkBox->isEnabled());
-        QVERIFY(!checkBox->isChecked());
-        QCOMPARE(modelPicker->count(), 0);
+        QVERIFY(!polishSwitch->property("enabled").toBool());
+        QVERIFY(!polishSwitch->property("checked").toBool());
+        QCOMPARE(option->data(QStringLiteral("items")).toMap().value(QStringLiteral("keys")).toStringList().size(), 0);
         const QSettings saved(configPath, QSettings::IniFormat);
         QCOMPARE(saved.value(enabled->key() + QStringLiteral("/value")), QVariant(false));
         QCOMPARE(saved.value(option->key() + QStringLiteral("/value"), replacementId).toString(),

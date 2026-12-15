@@ -6,8 +6,10 @@
 #include "Config.h"
 #include "ProjectPaths.h"
 #include "VoiceShortcuts.h"
+#include "ShortcutCaptureRequest.h"
 
 #include <stdexcept>
+#include <limits>
 #include <vector>
 
 using namespace echoflow;
@@ -18,6 +20,8 @@ class TestConfig : public QObject {
 private slots:
     void projectNamePathsReuseLegacyModels();
     void shortcutConfigFollowsLiveUiOverride();
+    void shortcutCombinationsRoundTrip();
+    void shortcutCaptureRequestParsing();
     void defaultConfigHasExpectedFields();
     void crispThreadsFollowPhysicalCores();
     void expandPathResolvesHome();
@@ -53,7 +57,8 @@ void TestConfig::shortcutConfigFollowsLiveUiOverride()
     QFile config(path);
     QVERIFY(config.open(QIODevice::WriteOnly));
     QVERIFY(config.write("[basic.interaction.keyboard_hold]\nvalue=right_alt\n"
-                         "[basic.interaction.keyboard_hands_free]\nvalue=right_ctrl\n") > 0);
+                         "[basic.interaction.keyboard_hands_free]\nvalue=right_ctrl\n"
+                         "[basic.interaction.global_wakeup]\nvalue=false\n") > 0);
     config.close();
     QFile marker(QString::fromStdString(voiceShortcutOverridePath(runtime).string()));
     QVERIFY(marker.open(QIODevice::WriteOnly));
@@ -63,6 +68,7 @@ void TestConfig::shortcutConfigFollowsLiveUiOverride()
     const auto active = readSessionVoiceShortcuts(runtime);
     QCOMPARE(active.hold, VoiceShortcut::RightAlt);
     QCOMPARE(active.handsFree, VoiceShortcut::RightCtrl);
+    QVERIFY(!active.globalWakeup);
     QVERIFY(usesRightAlt(active));
     QVERIFY(!usesRightAlt(VoiceShortcuts{VoiceShortcut::RightCtrl, VoiceShortcut::None}));
     QVERIFY(usesRightAlt(VoiceShortcuts{VoiceShortcut::None, VoiceShortcut::Both}));
@@ -74,6 +80,72 @@ void TestConfig::shortcutConfigFollowsLiveUiOverride()
     const auto defaults = readVoiceShortcuts(defaultProjectConfigPath());
     QCOMPARE(fallback.hold, defaults.hold);
     QCOMPARE(fallback.handsFree, defaults.handsFree);
+    QCOMPARE(fallback.globalWakeup, defaults.globalWakeup);
+}
+
+void TestConfig::shortcutCombinationsRoundTrip()
+{
+    const auto combination = makeVoiceShortcut(static_cast<unsigned>(VoiceShortcut::LeftCtrl)
+                                                | static_cast<unsigned>(VoiceShortcut::RightAlt), 't');
+    const auto id = voiceShortcutId(combination);
+    QCOMPARE(voiceShortcutFromId(id, VoiceShortcut::None), combination);
+    QCOMPARE(shortcutModifiers(combination), 6u);
+    QCOMPARE(shortcutKey(combination), static_cast<unsigned>('t'));
+    QVERIFY(voiceShortcutsConflict(combination, VoiceShortcut::LeftCtrl));
+    QVERIFY(!voiceShortcutsConflict(combination, VoiceShortcut::RightCtrl));
+    QVERIFY(!voiceShortcutsConflict(combination, makeVoiceShortcut(6, 'x')));
+    QCOMPARE(voiceShortcutFromId("combo_256_116", VoiceShortcut::RightCtrl), VoiceShortcut::RightCtrl);
+    QCOMPARE(voiceShortcutFromId("combo_6_999", VoiceShortcut::RightCtrl), VoiceShortcut::RightCtrl);
+    QCOMPARE(voiceShortcutFromId("right_ctrl_alt", VoiceShortcut::None), VoiceShortcut::Both);
+    for (const auto mod : {VoiceShortcut::LeftShift, VoiceShortcut::RightShift,
+                           VoiceShortcut::LeftSuper, VoiceShortcut::RightSuper}) {
+        const auto chord = makeVoiceShortcut(static_cast<unsigned>(mod), kFirstFunctionKey + 4);
+        QCOMPARE(voiceShortcutFromId(voiceShortcutId(chord), VoiceShortcut::None), chord);
+        QCOMPARE(voiceShortcutFromId(voiceShortcutId(mod), VoiceShortcut::None), mod);
+        QVERIFY(voiceShortcutsConflict(chord, mod));
+    }
+    for (unsigned key = kFirstFunctionKey; key <= kLastFunctionKey; ++key) {
+        const auto functionKey = makeVoiceShortcut(0, key);
+        QCOMPARE(voiceShortcutFromId(voiceShortcutId(functionKey), VoiceShortcut::None), functionKey);
+    }
+    const auto distinctSides = makeVoiceShortcut(static_cast<unsigned>(VoiceShortcut::LeftShift)
+        | static_cast<unsigned>(VoiceShortcut::RightSuper), kLastFunctionKey);
+    QCOMPARE(voiceShortcutFromId(voiceShortcutId(distinctSides), VoiceShortcut::None), distinctSides);
+    QCOMPARE(voiceShortcutFromId("combo_0_116", VoiceShortcut::RightCtrl), VoiceShortcut::RightCtrl);
+    QCOMPARE(voiceShortcutFromId("combo_0_65505", VoiceShortcut::RightCtrl), VoiceShortcut::RightCtrl);
+}
+
+void TestConfig::shortcutCaptureRequestParsing()
+{
+    ShortcutCaptureRequest request;
+    const std::string valid = std::to_string(getpid()) + " 0123456789abcdef0123456789abcdef basic.interaction.keyboard_hold";
+    QVERIFY(parseShortcutCaptureRequest(valid, &request));
+    QCOMPARE(request.owner, getpid());
+    QCOMPARE(request.token, std::string("0123456789abcdef0123456789abcdef"));
+    QCOMPARE(request.target, std::string(kKeyboardHoldKey));
+    QVERIFY(!parseShortcutCaptureRequest("basic.interaction.keyboard_hold", &request));
+    QVERIFY(!parseShortcutCaptureRequest("0 0123456789abcdef0123456789abcdef basic.interaction.keyboard_hold", &request));
+    QVERIFY(!parseShortcutCaptureRequest("1 invalid basic.interaction.keyboard_hold", &request));
+    QVERIFY(!parseShortcutCaptureRequest("1 0123456789abcdef0123456789abcdef unexpected", &request));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("capture")).toStdString();
+    const auto writeRequest = [&](const std::string &text) {
+        std::ofstream output(path);
+        output << text;
+        return output.good();
+    };
+    QVERIFY(writeRequest(valid));
+    QVERIFY(readShortcutCaptureRequest(path, &request));
+    QVERIFY(!readShortcutCaptureRequest(path, &request, true, "ffffffffffffffffffffffffffffffff"));
+    QVERIFY(std::filesystem::exists(path));
+    QVERIFY(readShortcutCaptureRequest(path, &request, true, "0123456789abcdef0123456789abcdef"));
+    QVERIFY(!std::filesystem::exists(path));
+    const auto dead = std::to_string(std::numeric_limits<pid_t>::max())
+        + " 0123456789abcdef0123456789abcdef basic.interaction.keyboard_hold";
+    QVERIFY(writeRequest(dead));
+    QVERIFY(!readShortcutCaptureRequest(path, &request));
+    QVERIFY(!std::filesystem::exists(path));
 }
 
 void TestConfig::projectNamePathsReuseLegacyModels()

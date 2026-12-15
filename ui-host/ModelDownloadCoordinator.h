@@ -25,7 +25,7 @@ struct DownloadSnapshot {
     qint64 done = 0;
     qint64 total = 0;       // 0 == indeterminate (no Content-Length)
     QString currentFile;
-    QString error;          // set on Failed; Cancelled for a user cancel
+    QString error;          // set on Failed; user cancellation returns to Idle
 };
 
 // Owns the active ModelDownloader instances for the lifetime of the tray host,

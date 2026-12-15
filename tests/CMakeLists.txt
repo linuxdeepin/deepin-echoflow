@@ -9,8 +9,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
     set(CMAKE_AUTOMOC ON)
 
-    find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Test Widgets)
-    find_package(Dtk6 COMPONENTS Widget Gui REQUIRED)
+    find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Test Widgets Qml Quick)
+    find_package(Dtk6 COMPONENTS Widget Gui Declarative REQUIRED)
     enable_testing()
 
     add_executable(test_logging_rules test_logging_rules.cpp)
@@ -109,7 +109,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Gui Network Test Widgets)
-find_package(Dtk6 COMPONENTS Widget Gui REQUIRED)
+find_package(Dtk6 COMPONENTS Widget Gui Declarative REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 qt_standard_project_setup()
 
@@ -328,15 +328,37 @@ add_executable(test_model_uninstall
     ../ui-host/ModelUninstallGuard.cpp
     ../service/ModelUseLock.cpp
     ../ui-host/SettingsDialog.cpp
+    ../ui-host/SettingsViewModel.cpp
+    ../ui-host/ShortcutCaptureGuard.cpp
+    ../ui-host/SystemShortcutLookup.cpp
     ../ui-host/ModelDownloadCoordinator.cpp
     ../ui-host/ModelDownloader.cpp
-    ../ui-host/settings.qrc)
+    ../ui-host/settings.qrc
+    ../ui-host/icons.qrc
+    ../ui-host/qml.qrc)
 set_property(TARGET test_model_uninstall PROPERTY AUTORCC ON)
 target_include_directories(test_model_uninstall PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host
     ${CMAKE_CURRENT_SOURCE_DIR}/../service)
 target_link_libraries(test_model_uninstall PRIVATE
-    Qt6::Test Qt6::Widgets Qt6::Network Dtk6::Core Dtk6::Widget)
+    Qt6::Test Qt6::Widgets Qt6::Quick Qt6::Qml Qt6::Network Qt6::DBus
+    Dtk6::Core Dtk6::Widget Dtk6::Gui Dtk6::Declarative)
 add_test(NAME test_model_uninstall COMMAND test_model_uninstall)
 set_tests_properties(test_model_uninstall PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 20)
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 20)
+
+if(TARGET Fcitx5::Utils)
+    add_executable(test_shortcut_keys test_shortcut_keys.cpp)
+    target_include_directories(test_shortcut_keys PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../fcitx-addon
+        ${CMAKE_CURRENT_SOURCE_DIR}/../service)
+    target_link_libraries(test_shortcut_keys PRIVATE Qt6::Test Fcitx5::Utils)
+    add_test(NAME test_shortcut_keys COMMAND test_shortcut_keys)
+endif()
+
+add_executable(test_system_shortcuts test_system_shortcuts.cpp ../ui-host/SystemShortcutLookup.cpp)
+target_include_directories(test_system_shortcuts PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host ${CMAKE_CURRENT_SOURCE_DIR}/../service)
+target_link_libraries(test_system_shortcuts PRIVATE Qt6::Core Qt6::Test Qt6::DBus)
+add_test(NAME test_system_shortcuts COMMAND test_system_shortcuts)
+set_tests_properties(test_system_shortcuts PROPERTIES TIMEOUT 15)

@@ -42,12 +42,18 @@ jobs:
             qt6-base-dev \
             qt6-base-dev-tools \
             qt6-declarative-dev \
+            libdtk6declarative \
             qml6-module-qtquick-window \
+            qml6-module-qtquick-controls \
+            qml6-module-qtquick-effects \
+            qml6-module-qt5compat-graphicaleffects \
+            qml6-module-qtquick-layouts \
             qml6-module-qtquick-templates \
             qt6-tools-dev \
             libdtk6widget-dev \
             libdtk6core-dev \
             libdtk6gui-dev \
+            libdtk6declarative-dev \
             libdtk6core-bin \
             desktop-file-utils \
             libfcitx5core-dev \

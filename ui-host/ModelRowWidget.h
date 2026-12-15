@@ -8,6 +8,8 @@
 #include "ModelDownloadCoordinator.h"
 
 #include <QWidget>
+#include <QPointer>
+#include <QWindow>
 
 class QLabel;
 class QPushButton;
@@ -28,19 +30,27 @@ class ModelRowWidget : public QWidget {
     Q_OBJECT
 public:
     ModelRowWidget(const ModelEntry* entry, const QString& controlPath, QWidget* parent = nullptr);
+    void setDialogWindow(QWindow *window) { dialogWindow_ = window; }
+    QString statusText() const;
+
+signals:
+    void statusChanged();
 
 private slots:
     void onClicked();
     void uninstall();
+    void uninstallConfirmed();
     void onCoordinatorProgress(const QString& id, qint64 done, qint64 total, const QString& file);
     void onCoordinatorStateChanged(const QString& id, DownloadState state);
 
 private:
     void refreshState();
+    void setStatusText(const QString &text);
     const ModelEntry* installedReplacement() const;
     void renderProgress(qint64 done, qint64 total);
     QString modelId() const;
 
+    QPointer<QWindow> dialogWindow_;
     const ModelEntry* entry_;
     const std::filesystem::path controlPath_;
     QLabel* status_ = nullptr;

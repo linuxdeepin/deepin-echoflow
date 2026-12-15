@@ -13,7 +13,7 @@ set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick Widgets Network DBus LinguistTools)
 find_package(Qt6 QUIET COMPONENTS WaylandClient)
-find_package(Dtk6 COMPONENTS Widget Core Gui REQUIRED)
+find_package(Dtk6 COMPONENTS Widget Core Gui Declarative REQUIRED)
 include(GNUInstallDirs)
 # The X11 pointer backend checks the active window through XCB.
 find_path(XCB_INCLUDE_DIR xcb/xcb.h)
@@ -34,6 +34,9 @@ add_executable(deepin-echoflow-ui
     XEventMonitorSource.cpp
     EchoFlowSettings.cpp
     SettingsDialog.cpp
+    SettingsViewModel.cpp
+    ShortcutCaptureGuard.cpp
+    SystemShortcutLookup.cpp
     ModelDownloader.cpp
     ModelDownloadCoordinator.cpp
     ModelRowWidget.cpp
@@ -73,6 +76,7 @@ target_link_libraries(deepin-echoflow-ui
         Dtk6::Widget
         Dtk6::Core
         Dtk6::Gui
+        Dtk6::Declarative
 )
 
 if(TARGET Qt6::WaylandClient AND TARGET Qt6::GuiPrivate)
@@ -85,6 +89,20 @@ if(TARGET Qt6::WaylandClient AND TARGET Qt6::GuiPrivate)
     )
 else()
     message(STATUS "Treeland DDE shell support disabled; using Qt window hints")
+endif()
+
+# Keep keyboard input on the settings window while the compositor suppresses shortcuts.
+if(TARGET Qt6::WaylandClient AND TARGET Qt6::GuiPrivate AND Qt6WaylandClient_VERSION VERSION_GREATER_EQUAL 6.8)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_get_variable(ECHOFLOW_WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+    endif()
+    set(ECHOFLOW_SHORTCUT_INHIBIT_XML "${ECHOFLOW_WAYLAND_PROTOCOLS_DIR}/unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1.xml")
+    if(EXISTS "${ECHOFLOW_SHORTCUT_INHIBIT_XML}")
+        target_link_libraries(deepin-echoflow-ui PRIVATE Qt6::WaylandClient Qt6::GuiPrivate)
+        target_compile_definitions(deepin-echoflow-ui PRIVATE ECHOFLOW_HAVE_SHORTCUT_INHIBIT)
+        qt_generate_wayland_protocol_client_sources(deepin-echoflow-ui PRIVATE_CODE FILES "${ECHOFLOW_SHORTCUT_INHIBIT_XML}")
+    endif()
 endif()
 
 # The capsule needs its own shell integration to bind to an explicit output.
@@ -117,6 +135,9 @@ qt_add_translations(deepin-echoflow-ui
     SOURCES
         ../qml/EchoFlowTooltip.qml
         ../qml/EchoFlowHint.qml
+        ../qml/Settings.qml
+        ../qml/SettingsOptionRow.qml
+        ../qml/ModelCard.qml
         SmartPolishPrompt.qml
     TS_FILES
         translations/deepin-echoflow_zh_CN.ts

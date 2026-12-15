@@ -127,6 +127,11 @@ void UiSocketServer::applyMessage(const QString& message)
         emit modelRequired();
         return;
     }
+    if (message.startsWith(QStringLiteral("SHORTCUT_CAPTURE "))) {
+        const auto fields = message.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (fields.size() == 4) emit shortcutCaptured(fields[1], fields[2], fields[3]);
+        return;
+    }
     // Older services must not revive the focus-tracking capsule or place
     // metering back on the state channel.
     if (message.startsWith(QStringLiteral("SHOW_TOOLTIP"))
