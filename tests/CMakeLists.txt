@@ -65,7 +65,6 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(test_onboarding_dialog
         test_onboarding_dialog.cpp
         ../ui-host/onboarding.qrc
-        ../ui-host/OnboardingIllustration.cpp
         ../ui-host/OnboardingDialog.cpp
         ../ui-host/OnboardingSetupController.cpp
         ../ui-host/SetupCommandRunner.cpp
@@ -74,7 +73,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     target_include_directories(test_onboarding_dialog PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
     target_link_libraries(test_onboarding_dialog PRIVATE
-        Qt6::Core Qt6::Test Qt6::Widgets Dtk6::Widget Dtk6::Gui)
+        Qt6::Core Qt6::Test Qt6::Widgets Qt6::Qml Qt6::Quick
+    Dtk6::Widget Dtk6::Gui Dtk6::Declarative)
     add_test(NAME test_onboarding_dialog COMMAND test_onboarding_dialog)
     set_tests_properties(test_onboarding_dialog PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -232,8 +232,9 @@ add_test(NAME test_onboarding_setup_controller
 
 add_executable(test_onboarding_dialog
     test_onboarding_dialog.cpp
+    ../ui-host/icons.qrc
     ../ui-host/onboarding.qrc
-    ../ui-host/OnboardingIllustration.cpp
+    ../ui-host/qml.qrc
     ../ui-host/OnboardingDialog.cpp
     ../ui-host/OnboardingSetupController.cpp
     ../ui-host/SetupCommandRunner.cpp
@@ -242,7 +243,8 @@ set_property(TARGET test_onboarding_dialog PROPERTY AUTORCC ON)
 target_include_directories(test_onboarding_dialog PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
 target_link_libraries(test_onboarding_dialog PRIVATE
-    Qt6::Core Qt6::Test Qt6::Widgets Dtk6::Widget Dtk6::Gui)
+    Qt6::Core Qt6::Test Qt6::Widgets Qt6::Qml Qt6::Quick
+    Dtk6::Widget Dtk6::Gui Dtk6::Declarative)
 echoflow_enable_dead_strip(test_onboarding_dialog)
 add_test(NAME test_onboarding_dialog COMMAND test_onboarding_dialog)
 set_tests_properties(test_onboarding_dialog PROPERTIES

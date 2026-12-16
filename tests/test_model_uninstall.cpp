@@ -1058,7 +1058,9 @@ void TestModelUninstall::downloadProgressRendersSmallValues() {
     item->setWidth(500);
     auto *bar = item->findChild<QQuickItem *>(QStringLiteral("downloadProgressBar"));
     auto *label = item->findChild<QObject *>(QStringLiteral("downloadProgressText"));
-    QVERIFY(bar && label);
+    auto *actionButton = item->findChild<QQuickItem *>(QStringLiteral("modelActionButton"));
+    QVERIFY(bar && label && actionButton);
+    QVERIFY(actionButton->property("radius").toReal() > 4);
     QTRY_VERIFY(bar->width() > 0);
     QTRY_VERIFY(qAbs(bar->property("value").toDouble() - bar->height() / bar->width()) < 0.0001);
     QCOMPARE(label->property("text").toString(), QStringLiteral("1.9 MB / 378.3 MB"));

@@ -36,6 +36,11 @@ public:
     bool modelPresent() const override;
     bool downloadRunning() const override;
     void startDownload() override;
+    QString selectedModelId() const override;
+    bool setSelectedModelId(const QString &modelId) override;
+    QVariantList modelChoices() const override;
+    bool startDownloadFor(const QString &modelId) override;
+    void cancelDownload() override;
 
     void observeCoordinator(echoflow::ModelDownloadCoordinator *coordinator);
 
@@ -47,6 +52,8 @@ private slots:
 
 private:
     QString configDir_;
+    QString modelId_ = QStringLiteral("qwen3-asr-0.6b");
+    QString activeDownloadId_ = QStringLiteral("qwen3-asr-0.6b");
     MirrorProvider mirrorProvider_;
     SnapshotProvider snapshotProvider_;
     StartDownload startDownload_;

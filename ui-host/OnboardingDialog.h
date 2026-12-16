@@ -3,66 +3,47 @@
 
 #pragma once
 
-#include <DDialog>
+#include <QQuickView>
+#include <QString>
 
-class QLabel;
-class QProgressBar;
-class QPushButton;
-class QStackedWidget;
-class QString;
-class QWidget;
 class OnboardingSetupController;
 
-class OnboardingDialog final : public Dtk::Widget::DDialog {
+class OnboardingDialog final : public QQuickView {
     Q_OBJECT
+    Q_PROPERTY(QString holdShortcutId READ holdShortcutId NOTIFY holdShortcutChanged)
+    Q_PROPERTY(QString handsFreeShortcutId READ handsFreeShortcutId NOTIFY handsFreeShortcutChanged)
 public:
     explicit OnboardingDialog(OnboardingSetupController *controller,
                               QWidget *parent = nullptr);
 
     int currentPage() const;
+    QString holdShortcutId() const;
+    QString handsFreeShortcutId() const;
 
 public slots:
     void showForIncompleteSetup();
     void showForReplay();
+    void setInitialHoldShortcut(const QString &shortcutId);
+    void setHandsFreeShortcut(const QString &shortcutId);
+    Q_INVOKABLE void dismissForLater();
+    Q_INVOKABLE void selectShortcut(const QString &shortcutId);
+    Q_INVOKABLE void startVoiceTest();
+    Q_INVOKABLE void stopVoiceTest();
 
 signals:
     void finishedAndSettingsRequested();
+    void modelSelectionChanged(const QString &modelId);
+    void shortcutSelectionChanged(const QString &shortcutId);
+    void holdShortcutChanged();
+    void handsFreeShortcutChanged();
+    void voiceTestStartRequested();
+    void voiceTestStopRequested();
 
 private:
-    QWidget *createIntroPage();
-    QWidget *createShortcutPage();
-    QWidget *createSettingsPage();
-    QWidget *createVisualPage(const QString &illustrationPath,
-                              const QString &illustrationObjectName,
-                              const QString &illustrationAccessibleName,
-                              const QString &heading,
-                              const QString &headingObjectName,
-                              const QString &description,
-                              const QString &descriptionObjectName,
-                              const QString &tag = {},
-                              const QString &tagObjectName = {});
-    QLabel *createIllustration(const QString &resourcePath,
-                               const QString &objectName,
-                               const QString &accessibleName,
-                               QWidget *parent);
-    QWidget *createSetupPage();
-    void setCurrentPage(int page);
-    void handlePrimaryAction();
-    void renderSetup();
-    void renderProgress(qint64 done, qint64 total);
+    void showAtPage(int page);
 
     OnboardingSetupController *controller_;
-    QStackedWidget *pages_;
-    QPushButton *backButton_;
-    QPushButton *nextButton_;
-    QWidget *pageDotsWidget_;
-    QLabel *modelStatusLabel_;
-    QLabel *modelErrorLabel_;
-    QLabel *serviceStatusLabel_;
-    QLabel *serviceErrorLabel_;
-    QLabel *fcitxStatusLabel_;
-    QLabel *fcitxErrorLabel_;
-    QLabel *aggregateErrorLabel_;
-    QProgressBar *modelProgressBar_;
-    QLabel *modelProgressLabel_;
+    bool initiallyPlaced_ = false;
+    QString holdShortcutId_ = QStringLiteral("right_alt");
+    QString handsFreeShortcutId_ = QStringLiteral("right_ctrl");
 };

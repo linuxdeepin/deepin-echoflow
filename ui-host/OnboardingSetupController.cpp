@@ -53,6 +53,7 @@ OnboardingSetupController::OnboardingSetupController(ModelSetupSource *model,
         progressDone_ = done;
         progressTotal_ = total;
         emit progressChanged(done, total);
+        emit viewStateChanged();
     });
     connect(model_, &ModelSetupSource::finished, this,
             [this](bool ok, const QString &error) {
@@ -126,6 +127,107 @@ QString OnboardingSetupController::aggregateError() const
     return aggregateError_;
 }
 
+QString OnboardingSetupController::selectedModelId() const
+{
+    return model_->selectedModelId();
+}
+
+QVariantList OnboardingSetupController::modelChoices() const
+{
+    return model_->modelChoices();
+}
+
+bool OnboardingSetupController::beginModelDownload(const QString &modelId)
+{
+    if (started_ || itemState(SetupItem::Model) == SetupItemState::Running) {
+        return false;
+    }
+    if (!model_->setSelectedModelId(modelId)) return false;
+    if (model_->modelPresent()) {
+        setItemState(SetupItem::Model, SetupItemState::Succeeded);
+        emit viewStateChanged();
+        return true;
+    }
+    serviceStartAfterModel_ = false;
+    setItemState(SetupItem::Model, SetupItemState::Running);
+    if (!model_->startDownloadFor(modelId)) {
+        setItemState(SetupItem::Model, SetupItemState::Failed,
+                     QStringLiteral("Unknown speech model"));
+        return false;
+    }
+    emit viewStateChanged();
+    return true;
+}
+
+void OnboardingSetupController::cancelModelDownload()
+{
+    if (itemState(SetupItem::Model) != SetupItemState::Running || started_) return;
+    model_->cancelDownload();
+    setItemState(SetupItem::Model, SetupItemState::Pending);
+    emit viewStateChanged();
+}
+
+int OnboardingSetupController::modelStateCode() const
+{
+    return static_cast<int>(itemState(SetupItem::Model));
+}
+
+int OnboardingSetupController::serviceStateCode() const
+{
+    return static_cast<int>(itemState(SetupItem::Service));
+}
+
+int OnboardingSetupController::fcitxStateCode() const
+{
+    return static_cast<int>(itemState(SetupItem::Fcitx));
+}
+
+QString OnboardingSetupController::modelError() const
+{
+    return itemError(SetupItem::Model);
+}
+
+QString OnboardingSetupController::serviceError() const
+{
+    return itemError(SetupItem::Service);
+}
+
+QString OnboardingSetupController::fcitxError() const
+{
+    return itemError(SetupItem::Fcitx);
+}
+
+bool OnboardingSetupController::hasFailure() const
+{
+    if (!aggregateError_.isEmpty()) return true;
+    for (SetupItem item : {SetupItem::Model, SetupItem::UiAutostart,
+                           SetupItem::Service, SetupItem::Fcitx}) {
+        if (itemState(item) == SetupItemState::Failed) return true;
+    }
+    return false;
+}
+
+bool OnboardingSetupController::setSelectedModelId(const QString &modelId)
+{
+    const SetupItemState state = itemState(SetupItem::Model);
+    if (state == SetupItemState::Running
+        || (started_ && state == SetupItemState::Succeeded)) {
+        emit viewStateChanged();
+        return modelId == model_->selectedModelId();
+    }
+    if (!model_->setSelectedModelId(modelId)) {
+        emit viewStateChanged();
+        return false;
+    }
+    if (model_->modelPresent()) {
+        setItemState(SetupItem::Model, SetupItemState::Succeeded);
+    } else if (itemState(SetupItem::Model) == SetupItemState::Succeeded) {
+        setItemState(SetupItem::Model, SetupItemState::Pending);
+    }
+    emit viewStateChanged();
+    return true;
+}
+
 void OnboardingSetupController::start()
 {
     if (complete_) {
@@ -144,6 +246,7 @@ void OnboardingSetupController::start()
     if (!aggregateError_.isEmpty()) {
         aggregateError_.clear();
         emit aggregateErrorChanged({});
+        emit viewStateChanged();
     }
 
     launchPendingSetup();
@@ -187,6 +290,7 @@ void OnboardingSetupController::retryFailed()
     if (!aggregateError_.isEmpty()) {
         aggregateError_.clear();
         emit aggregateErrorChanged({});
+        emit viewStateChanged();
     }
 
     bool retried = false;
@@ -286,6 +390,7 @@ void OnboardingSetupController::setItemState(SetupItem item,
                            << setupStateName(previousState) << "->" << setupStateName(state)
                            << (error.isEmpty() ? QString() : QStringLiteral("; error: ") + error);
     emit itemStateChanged(item, state, error);
+    emit viewStateChanged();
     if (wasRunning != isRunning()) {
         emit runningChanged(isRunning());
     }
@@ -361,11 +466,13 @@ void OnboardingSetupController::checkForCompletion()
             ? QStringLiteral("Failed to save onboarding completion")
             : error;
         emit aggregateErrorChanged(aggregateError_);
+        emit viewStateChanged();
         qCCritical(echoFlowUiLog) << "Failed to persist onboarding completion:" << aggregateError_;
         emit setupFailed(aggregateError_);
         return;
     }
     complete_ = true;
+    emit viewStateChanged();
     qCInfo(echoFlowUiLog) << "Onboarding setup completed";
     emit setupComplete();
     if (finishRequested_) {
@@ -376,8 +483,8 @@ void OnboardingSetupController::checkForCompletion()
 
 bool OnboardingSetupController::allItemsSucceeded() const
 {
-    return std::all_of(itemStates_.cbegin(), itemStates_.cend(),
-                       [](SetupItemState state) {
-        return state == SetupItemState::Succeeded;
-    });
+    for (std::size_t i = 0; i < itemStates_.size(); ++i) {
+        if (itemStates_[i] != SetupItemState::Succeeded) return false;
+    }
+    return true;
 }

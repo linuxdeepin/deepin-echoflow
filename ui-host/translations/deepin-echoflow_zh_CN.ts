@@ -1416,4 +1416,311 @@
         <translation>此系统无法检查系统快捷键冲突。</translation>
     </message>
 </context>
+<context>
+        <name>Onboarding</name>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="19" />
+            <source>Voice input, instant text</source>
+            <translation>语音输入，实时上屏</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Speak and see your words appear in real time</source>
+            <translation>一边说，一边看得见</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="18" />
+            <source>Offline use, privacy first</source>
+            <translation>离线使用，隐私至上</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="18" />
+            <source>Runs a local model. Voice and text stay on your computer; nothing is uploaded.</source>
+            <translation>纯本地模型，无任何上传。语音与文字数据只留在你的电脑里。</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="19" />
+            <source>Speak and see your words appear in real time.</source>
+            <translation>一边说，一边看得见。未结束的内容带虚线下划线。</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="20" />
+            <source>Always ready in the background</source>
+            <translation>后台常驻，随时说话</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="20" />
+            <source>Mix Chinese and English naturally; punctuation is added when you finish speaking.</source>
+            <translation>支持中英文混合输入，说话完毕自动补句号。</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="105" />
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
+        <message>
+            <source>Minimize</source>
+            <translation>最小化</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="129" />
+            <source>Voice input,</source>
+            <translation>语音输入，</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="129" />
+            <source>instant text</source>
+            <translation>实时上屏</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>First use:</source>
+            <translation>首次使用，</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>download a local model</source>
+            <translation>下载本地模型</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="180" />
+            <source>Afterwards, no network is needed</source>
+            <translation>之后无需网络即可使用</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="267" />
+            <source>Download later</source>
+            <translation>稍后下载</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="299" />
+            <location filename="../../qml/Onboarding.qml" line="494" />
+            <source>Right Alt</source>
+            <translation>右 Alt</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="300" />
+            <location filename="../../qml/Onboarding.qml" line="496" />
+            <source>Right Ctrl</source>
+            <translation>右 Ctrl</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="299" />
+            <source>Hold to talk · Recommended</source>
+            <translation>按住说话 · 推荐</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="238" />
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="240" />
+            <source>Selected</source>
+            <translation>已选择</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="240" />
+            <source>Select</source>
+            <translation>选择</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="241" />
+            <source>Retry download</source>
+            <translation>重试下载</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="241" />
+            <source>Download</source>
+            <translation>下载</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="300" />
+            <source>Hold to talk</source>
+            <translation>按住说话</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="301" />
+            <location filename="../../qml/Onboarding.qml" line="495" />
+            <source>Right Ctrl + Right Alt</source>
+            <translation>右 Ctrl + 右 Alt</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="301" />
+            <source>Hold both keys to talk</source>
+            <translation>同时按住说话</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="329" />
+            <source>This shortcut is already used by hands-free mode</source>
+            <translation>此快捷键已被免提模式占用</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="350" />
+            <source>Offline voice input, runs completely locally, protecting data privacy and security</source>
+            <translation>离线语音输入法，完全本地运行，保障数据隐私安全</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="359" />
+            <source>Press and hold the shortcut to speak</source>
+            <translation>按住快捷键开始说话</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="379" />
+            <source>Hold %1 and try saying a sentence</source>
+            <translation>按住 %1，试着说句话</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="387" />
+            <source>Model: %1    Service: %2    Fcitx: %3</source>
+            <translation>模型：%1    服务：%2    Fcitx：%3</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="418" />
+            <source>Download later?</source>
+            <translation>稍后下载？</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="425" />
+            <source>Speech input cannot be used until a model is downloaded.</source>
+            <translation>下载模型后才能使用语音输入。</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="435" />
+            <source>Go to download</source>
+            <translation>去下载</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="441" />
+            <source>Exit</source>
+            <translation>退出</translation>
+        </message>
+        <message>
+            <source>Stay and download</source>
+            <translation type="vanished">继续下载</translation>
+        </message>
+        <message>
+            <source>Exit for now</source>
+            <translation type="vanished">暂时退出</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Step %1/4</source>
+            <translation>第 %1/4 步</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="476" />
+            <source>Back</source>
+            <translation>上一步</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="482" />
+            <source>Next</source>
+            <translation>下一步</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="483" />
+            <location filename="../../qml/Onboarding.qml" line="502" />
+            <source>Complete</source>
+            <translation>完成</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="484" />
+            <source>Preparing…</source>
+            <translation>准备中…</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="485" />
+            <source>Retry</source>
+            <translation>重试</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="485" />
+            <source>Start using</source>
+            <translation>开始使用</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="501" />
+            <source>In progress</source>
+            <translation>进行中</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="503" />
+            <source>Failed</source>
+            <translation>失败</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="504" />
+            <source>Pending</source>
+            <translation>等待中</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="230" />
+            <source>Downloaded %1 MB of %2 MB</source>
+            <translation>已下载 %1 MB / 共 %2 MB</translation>
+        </message>
+
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Cancel download</source>
+            <translation>取消下载</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>A model is required for speech input.</source>
+            <translation>不下载模型则无法使用</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Choose</source>
+            <translation>选择</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>shortcut</source>
+            <translation>快捷键</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Press the shortcut to start, release to finish</source>
+            <translation>按下快捷键开始，松手结束</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Hold mode</source>
+            <translation>长按模式</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Hold to talk, release to finish</source>
+            <translation>按住说话，松手结束</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Try</source>
+            <translation>体验</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>voice input</source>
+            <translation>语音输入</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Finish setup and start using</source>
+            <translation>配置完成，开启使用</translation>
+        </message></context>
+    <context>
+        <name>ModelSetupAdapter</name>
+        <message>
+            <location filename="../ModelSetupAdapter.cpp" />
+            <source>About 600 MB, good enough</source>
+            <translation>约 600 MB，足够用</translation>
+        </message>
+        <message>
+            <location filename="../ModelSetupAdapter.cpp" />
+            <source>About 1.7 GB, better accuracy</source>
+            <translation>约 1.7 GB，效果更好</translation>
+        </message>
+    </context>
 </TS>

@@ -2,6 +2,7 @@
 <RCC version="1.0">
   <qresource prefix="/qml">
     <file alias="Settings.qml">../qml/Settings.qml</file>
+    <file alias="Onboarding.qml">../qml/Onboarding.qml</file>
     <file alias="SettingsOptionRow.qml">../qml/SettingsOptionRow.qml</file>
     <file alias="ModelCard.qml">../qml/ModelCard.qml</file>
     <file alias="AudioWaveform.qml">../qml/AudioWaveform.qml</file>
