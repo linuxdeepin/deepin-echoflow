@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import org.deepin.dtk 1.0 as D
+import org.deepin.dtk.style 1.0 as DS
 
 Item {
     id: root
@@ -119,9 +120,10 @@ Item {
         }
 
         Rectangle {
+            objectName: "modelActionButton"
             Layout.preferredWidth: root.card.downloading ? 68 : 50
             Layout.preferredHeight: 30
-            radius: 4
+            radius: DS.Style.control.radius
             opacity: root.card.installed && !root.card.canUninstall && !root.card.downloading ? 0.45 : 1
             color: root.darkTheme ? (downloadMouse.containsMouse ? "#454b54" : "#343941")
                                   : (root.card.installed ? "#fffafa" : (downloadMouse.containsMouse ? "#edf4ff" : "#f7f8fa"))

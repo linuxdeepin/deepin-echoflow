@@ -560,6 +560,10 @@ int main(int argc, char **argv) {
             const QString mirror = option ? option->value().toString() : QString();
             return mirror.isEmpty() ? QStringLiteral("hf-mirror") : mirror;
         });
+    if (auto *settings = echoflow::EchoFlowSettings::instance()->dsettings()) {
+        const auto option = settings->option(QStringLiteral("basic.model.model_name"));
+        if (option) modelSetupAdapter.setSelectedModelId(option->value().toString());
+    }
     modelSetupAdapter.observeCoordinator(
         echoflow::ModelDownloadCoordinator::instance());
     OnboardingSetupController onboardingController(
@@ -626,16 +630,41 @@ int main(int argc, char **argv) {
     auto showOnboarding = [&](bool replay) {
         if (!onboardingDialog) {
             onboardingDialog = new OnboardingDialog(&onboardingController);
-            onboardingDialog->setWindowIcon(appIcon);
-            onboardingDialog->setAttribute(Qt::WA_DeleteOnClose);
+            onboardingDialog->setIcon(appIcon);
+            QObject::connect(onboardingDialog, &QWindow::visibleChanged, &app, [&] {
+                if (onboardingDialog && !onboardingDialog->isVisible()) {
+                    onboardingDialog->deleteLater();
+                    onboardingDialog = nullptr;
+                }
+            });
+            auto *settings = echoflow::EchoFlowSettings::instance()->dsettings();
+            auto modelOption = settings ? settings->option(QStringLiteral("basic.model.model_name")) : nullptr;
+            auto shortcutOption = settings ? settings->option(QStringLiteral("basic.interaction.keyboard_hold")) : nullptr;
+            if (modelOption) modelSetupAdapter.setSelectedModelId(modelOption->value().toString());
+            onboardingDialog->setInitialHoldShortcut(
+                shortcutOption ? shortcutOption->value().toString() : QStringLiteral("right_alt"));
+            auto handsFreeOption = settings ? settings->option(QStringLiteral("basic.interaction.keyboard_hands_free")) : nullptr;
+            onboardingDialog->setHandsFreeShortcut(
+                handsFreeOption ? handsFreeOption->value().toString() : QStringLiteral("none"));
+            QObject::connect(onboardingDialog, &OnboardingDialog::voiceTestStartRequested,
+                             &app, [wakeupPath] { sendControlCommand(wakeupPath, "START"); });
+            QObject::connect(onboardingDialog, &OnboardingDialog::voiceTestStopRequested,
+                             &app, [wakeupPath] { sendControlCommand(wakeupPath, "STOP"); });
+            QObject::connect(onboardingDialog, &OnboardingDialog::modelSelectionChanged,
+                             &app, [modelOption](const QString &id) {
+                if (modelOption) modelOption->setValue(id);
+                echoflow::EchoFlowSettings::instance()->sync();
+            });
+            QObject::connect(onboardingDialog, &OnboardingDialog::shortcutSelectionChanged,
+                             &app, [shortcutOption](const QString &id) {
+                if (shortcutOption) shortcutOption->setValue(id);
+                echoflow::EchoFlowSettings::instance()->sync();
+            });
             QObject::connect(
                 onboardingDialog,
                 &OnboardingDialog::finishedAndSettingsRequested,
                 &app, [&] {
-                    if (onboardingDialog) {
-                        onboardingDialog->close();
-                    }
-                    openSettings();
+                    if (onboardingDialog) onboardingDialog->close();
                 });
         }
         if (replay) {

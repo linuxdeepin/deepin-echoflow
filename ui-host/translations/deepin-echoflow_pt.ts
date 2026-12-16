@@ -1416,4 +1416,310 @@
         <translation>Não foi possível verificar os atalhos do sistema.</translation>
     </message>
 </context>
+<context>
+        <name>Onboarding</name>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="19" />
+            <source>Voice input, instant text</source>
+            <translation>Ditado por voz, texto instantâneo</translation>
+        </message>
+        <message>
+            <source>Speak and see your words appear in real time</source>
+            <translation>Fale e veja suas palavras aparecerem em tempo real</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="18" />
+            <source>Offline use, privacy first</source>
+            <translation>Offline, privacidade em primeiro lugar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="18" />
+            <source>Runs a local model. Voice and text stay on your computer; nothing is uploaded.</source>
+            <translation>O modelo é local. Voz e texto ficam no computador; nada é enviado.</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="19" />
+            <source>Speak and see your words appear in real time.</source>
+            <translation>Fale e veja suas palavras aparecerem em tempo real.</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="20" />
+            <source>Always ready in the background</source>
+            <translation>Sempre pronto em segundo plano</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="20" />
+            <source>Mix Chinese and English naturally; punctuation is added when you finish speaking.</source>
+            <translation>Misture chinês e inglês naturalmente; a pontuação é adicionada ao terminar.</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="105" />
+            <source>Close</source>
+            <translation>Fechar</translation>
+        </message>
+        <message>
+            <source>Minimize</source>
+            <translation>Minimizar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="129" />
+            <source>Voice input,</source>
+            <translation>Entrada por voz,</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="129" />
+            <source>instant text</source>
+            <translation>texto instantâneo</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>First use:</source>
+            <translation>Primeiro uso:</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>download a local model</source>
+            <translation>baixe um modelo local</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="180" />
+            <source>Afterwards, no network is needed</source>
+            <translation>Depois não será necessária conexão</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="267" />
+            <source>Download later</source>
+            <translation>Baixar depois</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="299" />
+            <location filename="../../qml/Onboarding.qml" line="494" />
+            <source>Right Alt</source>
+            <translation>Alt direito</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="300" />
+            <location filename="../../qml/Onboarding.qml" line="496" />
+            <source>Right Ctrl</source>
+            <translation>Ctrl direito</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="299" />
+            <source>Hold to talk · Recommended</source>
+            <translation>Mantenha pressionado · Recomendado</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="238" />
+            <source>Cancel</source>
+            <translation>Cancelar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="240" />
+            <source>Selected</source>
+            <translation>Selecionado</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="240" />
+            <source>Select</source>
+            <translation>Selecionar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="241" />
+            <source>Retry download</source>
+            <translation>Tentar baixar novamente</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="241" />
+            <source>Download</source>
+            <translation>Baixar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="300" />
+            <source>Hold to talk</source>
+            <translation>Mantenha pressionado para falar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="301" />
+            <location filename="../../qml/Onboarding.qml" line="495" />
+            <source>Right Ctrl + Right Alt</source>
+            <translation>Ctrl direito + Alt direito</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="301" />
+            <source>Hold both keys to talk</source>
+            <translation>Mantenha as duas teclas pressionadas para falar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="329" />
+            <source>This shortcut is already used by hands-free mode</source>
+            <translation>Este atalho já está sendo usado pelo modo mãos livres</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="350" />
+            <source>Offline voice input, runs completely locally, protecting data privacy and security</source>
+            <translation>Entrada de voz offline, totalmente local e privada</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="359" />
+            <source>Press and hold the shortcut to speak</source>
+            <translation>Mantenha o atalho pressionado para falar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="379" />
+            <source>Hold %1 and try saying a sentence</source>
+            <translation>Mantenha %1 pressionado e diga uma frase</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="387" />
+            <source>Model: %1    Service: %2    Fcitx: %3</source>
+            <translation>Modelo: %1    Serviço: %2    Fcitx: %3</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="418" />
+            <source>Download later?</source>
+            <translation>Baixar depois?</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="425" />
+            <source>Speech input cannot be used until a model is downloaded.</source>
+            <translation>É necessário baixar um modelo para usar a entrada por voz.</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="435" />
+            <source>Go to download</source>
+            <translation>Ir para download</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="441" />
+            <source>Exit</source>
+            <translation>Sair</translation>
+        </message>
+        <message>
+            <source>Stay and download</source>
+            <translation type="vanished">Continuar e baixar</translation>
+        </message>
+        <message>
+            <source>Exit for now</source>
+            <translation type="vanished">Sair por enquanto</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Step %1/4</source>
+            <translation>Etapa %1/4</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="476" />
+            <source>Back</source>
+            <translation>Voltar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="482" />
+            <source>Next</source>
+            <translation>Avançar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="483" />
+            <location filename="../../qml/Onboarding.qml" line="502" />
+            <source>Complete</source>
+            <translation>Concluído</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="484" />
+            <source>Preparing…</source>
+            <translation>Preparando…</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="485" />
+            <source>Retry</source>
+            <translation>Tentar novamente</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="485" />
+            <source>Start using</source>
+            <translation>Começar a usar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="501" />
+            <source>In progress</source>
+            <translation>Em andamento</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="503" />
+            <source>Failed</source>
+            <translation>Falha</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="504" />
+            <source>Pending</source>
+            <translation>Pendente</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" line="230" />
+            <source>Downloaded %1 MB of %2 MB</source>
+            <translation>Baixados %1 MB de %2 MB</translation>
+        </message>
+
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Cancel download</source>
+            <translation>Cancelar download</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>A model is required for speech input.</source>
+            <translation>Não é possível usar sem baixar um modelo</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Choose</source>
+            <translation>Escolha</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>shortcut</source>
+            <translation>um atalho</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Press the shortcut to start, release to finish</source>
+            <translation>Pressione o atalho para começar e solte para terminar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Hold mode</source>
+            <translation>Modo de manter pressionado</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Hold to talk, release to finish</source>
+            <translation>Mantenha pressionado para falar e solte para terminar</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Try</source>
+            <translation>Experimente</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>voice input</source>
+            <translation>a entrada por voz</translation>
+        </message>
+        <message>
+            <location filename="../../qml/Onboarding.qml" />
+            <source>Finish setup and start using</source>
+            <translation>Configuração concluída, começar a usar</translation>
+        </message></context>
+    <context>
+        <name>ModelSetupAdapter</name>
+        <message>
+            <location filename="../ModelSetupAdapter.cpp" />
+            <source>About 600 MB, good enough</source>
+            <translation>Cerca de 600 MB, suficiente</translation>
+        </message>
+        <message>
+            <location filename="../ModelSetupAdapter.cpp" />
+            <source>About 1.7 GB, better accuracy</source>
+            <translation>Cerca de 1,7 GB, melhor qualidade</translation>
+        </message>
+    </context>
 </TS>

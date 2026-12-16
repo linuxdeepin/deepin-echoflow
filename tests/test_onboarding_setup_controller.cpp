@@ -23,6 +23,7 @@ public:
     bool present = false;
     bool running = false;
     int starts = 0;
+    QString selectedId = QStringLiteral("qwen3-asr-0.6b");
 
     bool modelPresent() const override { return present; }
     bool downloadRunning() const override { return running; }
@@ -30,6 +31,12 @@ public:
     {
         ++starts;
         running = true;
+    }
+    QString selectedModelId() const override { return selectedId; }
+    bool setSelectedModelId(const QString &id) override
+    {
+        selectedId = id;
+        return true;
     }
 
     void reportProgress(qint64 done, qint64 total) { emit progress(done, total); }
@@ -71,6 +78,7 @@ private slots:
     void partialFailureDoesNotComplete();
     void retryRunsOnlyFailedItems();
     void duplicateStartIsIgnoredWhileRunning();
+    void modelSelectionIsLockedWhileSetupUsesTheModel();
     void reconstructsPresentAndRunningModel();
     void completedStateStartsReadyWithoutWork();
     void finishRestartsFcitxAndWaitsForSuccess();
@@ -93,6 +101,7 @@ private slots:
     void modelAdapterDetectsPresentModel();
     void modelAdapterDetectsMissingModel();
     void modelAdapterMapsRetainedDownloadingSnapshot();
+    void modelAdapterSelectsRequestedModelWhenAnotherDownloadRuns();
     void modelAdapterStartsDefaultModel_data();
     void modelAdapterStartsDefaultModel();
     void modelAdapterRefreshesMirrorBeforeEachStart();
@@ -132,6 +141,22 @@ void TestOnboardingSetupController::allSuccessWritesCompletion()
     QVERIFY(controller.isComplete());
     QVERIFY(state.isComplete());
     QCOMPARE(completeSpy.count(), 1);
+}
+
+void TestOnboardingSetupController::modelSelectionIsLockedWhileSetupUsesTheModel()
+{
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+
+    QVERIFY(controller.setSelectedModelId(QStringLiteral("qwen3-asr-1.7b")));
+    QCOMPARE(controller.selectedModelId(), QStringLiteral("qwen3-asr-1.7b"));
+    controller.start();
+    QVERIFY(!controller.setSelectedModelId(QStringLiteral("qwen3-asr-0.6b")));
+    QCOMPARE(controller.selectedModelId(), QStringLiteral("qwen3-asr-1.7b"));
 }
 
 void TestOnboardingSetupController::partialFailureDoesNotComplete()
@@ -608,6 +633,27 @@ void TestOnboardingSetupController::modelAdapterMapsRetainedDownloadingSnapshot(
 
     QVERIFY(adapter.downloadRunning());
     QCOMPARE(requestedId, QStringLiteral("qwen3-asr-0.6b"));
+}
+
+void TestOnboardingSetupController::modelAdapterSelectsRequestedModelWhenAnotherDownloadRuns()
+{
+    bool downloading = true;
+    ModelSetupAdapter adapter(QStringLiteral("/unused"), QStringLiteral("official"),
+                              [&downloading](const QString &id) {
+                                  echoflow::DownloadSnapshot snapshot;
+                                  snapshot.state = downloading
+                                          && id == QStringLiteral("qwen3-asr-0.6b")
+                                      ? echoflow::DownloadState::Downloading
+                                      : echoflow::DownloadState::Idle;
+                                  return snapshot;
+                              },
+                              [](const echoflow::ModelEntry &, const QString &,
+                                 const QString &) {});
+
+    QVERIFY(adapter.setSelectedModelId(QStringLiteral("qwen3-asr-1.7b")));
+    QCOMPARE(adapter.selectedModelId(), QStringLiteral("qwen3-asr-1.7b"));
+    QVERIFY(!adapter.downloadRunning());
+    downloading = false;
 }
 
 void TestOnboardingSetupController::modelAdapterStartsDefaultModel_data()

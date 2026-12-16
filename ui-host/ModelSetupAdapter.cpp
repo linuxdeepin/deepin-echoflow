@@ -4,6 +4,8 @@
 #include "ModelSetupAdapter.h"
 
 #include <QDir>
+#include <QVariantMap>
+#include <QVariantMap>
 
 #include <filesystem>
 #include <stdexcept>
@@ -18,9 +20,10 @@ const echoflow::ModelEntry &defaultModel()
     return *echoflow::findModel(kDefaultModelId);
 }
 
-QString defaultModelId()
+const echoflow::ModelEntry &modelForId(const QString &id)
 {
-    return QString::fromLatin1(kDefaultModelId);
+    const auto *entry = echoflow::findModel(id.toStdString());
+    return entry ? *entry : defaultModel();
 }
 
 }  // namespace
@@ -88,26 +91,90 @@ ModelSetupAdapter::ModelSetupAdapter(QString configDir, QString mirror,
 {
 }
 
+QString ModelSetupAdapter::selectedModelId() const
+{
+    return modelId_;
+}
+
+bool ModelSetupAdapter::setSelectedModelId(const QString &modelId)
+{
+    if (!echoflow::findModel(modelId.toStdString())) {
+        return false;
+    }
+    if (modelId == modelId_) {
+        return true;
+    }
+    modelId_ = modelId;
+    activeDownloadId_ = modelId;
+    return true;
+}
+
+QVariantList ModelSetupAdapter::modelChoices() const
+{
+    QVariantList result;
+    for (const auto &entry : echoflow::modelCatalog()) {
+        const QString id = QString::fromStdString(entry.id);
+        const QString dir = QDir(configDir_).filePath(id);
+        const bool present = echoflow::isModelPresent(
+            std::filesystem::path(dir.toStdString()), entry);
+        const auto snapshot = snapshotProvider_(id);
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), id);
+        item.insert(QStringLiteral("name"), id == QStringLiteral("qwen3-asr-0.6b")
+                    ? QStringLiteral("Qwen3-ASR-0.6B")
+                    : QStringLiteral("Qwen3-ASR-1.7B"));
+        item.insert(QStringLiteral("description"), id == QStringLiteral("qwen3-asr-0.6b")
+                    ? tr("About 600 MB, good enough")
+                    : tr("About 1.7 GB, better accuracy"));
+        item.insert(QStringLiteral("downloaded"), present);
+        item.insert(QStringLiteral("downloading"), snapshot.state
+                    == echoflow::DownloadState::Downloading);
+        item.insert(QStringLiteral("selected"), id == modelId_);
+        item.insert(QStringLiteral("done"), snapshot.done);
+        item.insert(QStringLiteral("total"), snapshot.total);
+        item.insert(QStringLiteral("error"), snapshot.state == echoflow::DownloadState::Failed
+                    ? snapshot.error : QString());
+        result.append(item);
+    }
+    return result;
+}
+
 bool ModelSetupAdapter::modelPresent() const
 {
-    const QString dir = QDir(configDir_).filePath(defaultModelId());
-    return echoflow::isModelPresent(std::filesystem::path(dir.toStdString()),
-                                    defaultModel());
+    const auto &entry = modelForId(modelId_);
+    const QString dir = QDir(configDir_).filePath(modelId_);
+    return echoflow::isModelPresent(std::filesystem::path(dir.toStdString()), entry);
 }
 
 bool ModelSetupAdapter::downloadRunning() const
 {
-    return snapshotProvider_(defaultModelId()).state ==
+    return snapshotProvider_(modelId_).state ==
            echoflow::DownloadState::Downloading;
 }
 
 void ModelSetupAdapter::startDownload()
 {
-    const QString dir = QDir(configDir_).filePath(defaultModelId());
+    startDownloadFor(modelId_);
+}
+
+bool ModelSetupAdapter::startDownloadFor(const QString &modelId)
+{
+    if (!echoflow::findModel(modelId.toStdString())) return false;
+    activeDownloadId_ = modelId;
+    const auto &entry = modelForId(activeDownloadId_);
+    const QString dir = QDir(configDir_).filePath(activeDownloadId_);
     const QString baseUrl = mirrorProvider_() == QStringLiteral("official")
                                 ? QStringLiteral("https://huggingface.co")
                                 : QStringLiteral("https://hf-mirror.com");
-    startDownload_(defaultModel(), dir, baseUrl);
+    startDownload_(entry, dir, baseUrl);
+    return true;
+}
+
+void ModelSetupAdapter::cancelDownload()
+{
+    if (coordinator_ && !activeDownloadId_.isEmpty()) {
+        coordinator_->cancel(activeDownloadId_);
+    }
 }
 
 void ModelSetupAdapter::observeCoordinator(
@@ -133,7 +200,7 @@ void ModelSetupAdapter::handleProgress(const QString &id, qint64 done,
                                        qint64 total, const QString &file)
 {
     Q_UNUSED(file)
-    if (id == defaultModelId()) {
+    if (id == activeDownloadId_) {
         emit progress(done, total);
     }
 }
@@ -142,7 +209,7 @@ void ModelSetupAdapter::handleStateChanged(const QString &id,
                                            echoflow::DownloadState state,
                                            const QString &error)
 {
-    if (id != defaultModelId()) {
+    if (id != activeDownloadId_) {
         return;
     }
     if (state == echoflow::DownloadState::Succeeded) {

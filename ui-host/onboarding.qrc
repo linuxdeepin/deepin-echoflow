@@ -5,9 +5,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <!DOCTYPE RCC>
 <RCC version="1.0">
   <qresource prefix="/onboarding">
-    <file alias="intro.png">onboarding/intro.png</file>
-    <file alias="shortcut.png">onboarding/shortcut.png</file>
-    <file alias="settings.png">onboarding/settings.png</file>
-    <file alias="setup.png">onboarding/setup.png</file>
+    <file alias="design-step-1.png">onboarding/design-step-1.png</file>
+    <file alias="design-step-2.png">onboarding/design-step-2.png</file>
+    <file alias="design-step-3.png">onboarding/design-step-3.png</file>
+    <file alias="design-step-4.png">onboarding/design-step-4.png</file>
   </qresource>
 </RCC>

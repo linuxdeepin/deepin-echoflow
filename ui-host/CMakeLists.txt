@@ -48,7 +48,6 @@ add_executable(deepin-echoflow-ui
     SetupCommandRunner.cpp
     ModelSetupAdapter.cpp
     OnboardingSetupController.cpp
-    OnboardingIllustration.cpp
     OnboardingDialog.cpp
     SmartPolishPromptController.cpp
     SettingsTranslation.cpp
@@ -136,6 +135,7 @@ qt_add_translations(deepin-echoflow-ui
         ../qml/EchoFlowTooltip.qml
         ../qml/EchoFlowHint.qml
         ../qml/Settings.qml
+        ../qml/Onboarding.qml
         ../qml/SettingsOptionRow.qml
         ../qml/ModelCard.qml
         SmartPolishPrompt.qml

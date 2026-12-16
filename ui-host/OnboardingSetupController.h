@@ -7,6 +7,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 
 #include <array>
 
@@ -23,6 +24,11 @@ public:
     virtual bool modelPresent() const = 0;
     virtual bool downloadRunning() const = 0;
     virtual void startDownload() = 0;
+    virtual QString selectedModelId() const { return QStringLiteral("qwen3-asr-0.6b"); }
+    virtual bool setSelectedModelId(const QString &) { return true; }
+    virtual QVariantList modelChoices() const { return {}; }
+    virtual bool startDownloadFor(const QString &) { startDownload(); return true; }
+    virtual void cancelDownload() {}
 
 signals:
     void progress(qint64 done, qint64 total);
@@ -31,6 +37,21 @@ signals:
 
 class OnboardingSetupController final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QString selectedModelId READ selectedModelId NOTIFY viewStateChanged)
+    Q_PROPERTY(QVariantList models READ modelChoices NOTIFY viewStateChanged)
+    Q_PROPERTY(bool running READ isRunning NOTIFY viewStateChanged)
+    Q_PROPERTY(bool complete READ isComplete NOTIFY viewStateChanged)
+    Q_PROPERTY(bool started READ hasStarted NOTIFY viewStateChanged)
+    Q_PROPERTY(bool failed READ hasFailure NOTIFY viewStateChanged)
+    Q_PROPERTY(int modelState READ modelStateCode NOTIFY viewStateChanged)
+    Q_PROPERTY(int serviceState READ serviceStateCode NOTIFY viewStateChanged)
+    Q_PROPERTY(int fcitxState READ fcitxStateCode NOTIFY viewStateChanged)
+    Q_PROPERTY(qint64 progressDone READ progressDone NOTIFY viewStateChanged)
+    Q_PROPERTY(qint64 progressTotal READ progressTotal NOTIFY viewStateChanged)
+    Q_PROPERTY(QString modelError READ modelError NOTIFY viewStateChanged)
+    Q_PROPERTY(QString serviceError READ serviceError NOTIFY viewStateChanged)
+    Q_PROPERTY(QString fcitxError READ fcitxError NOTIFY viewStateChanged)
+    Q_PROPERTY(QString error READ aggregateError NOTIFY viewStateChanged)
 public:
     OnboardingSetupController(ModelSetupSource *model,
                               SetupCommandRunner *runner,
@@ -45,6 +66,18 @@ public:
     bool isComplete() const;
     bool hasStarted() const;
     QString aggregateError() const;
+    QString selectedModelId() const;
+    QVariantList modelChoices() const;
+    bool hasFailure() const;
+    int modelStateCode() const;
+    int serviceStateCode() const;
+    int fcitxStateCode() const;
+    QString modelError() const;
+    QString serviceError() const;
+    QString fcitxError() const;
+    Q_INVOKABLE bool setSelectedModelId(const QString &modelId);
+    Q_INVOKABLE bool beginModelDownload(const QString &modelId);
+    Q_INVOKABLE void cancelModelDownload();
 
 public slots:
     void start();
@@ -60,6 +93,7 @@ signals:
     void setupComplete();
     void readyToOpenSettings();
     void setupFailed(const QString &error);
+    void viewStateChanged();
 
 private:
     static std::size_t indexOf(SetupItem item);
