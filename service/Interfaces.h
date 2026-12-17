@@ -14,12 +14,16 @@
 
 namespace echoflow {
 
+struct Config;
+
 class IRecorder {
 public:
     virtual ~IRecorder() = default;
     virtual void start() = 0;
     virtual std::filesystem::path stop() = 0;
     virtual void setAudioLevelCallback(std::function<void(const AudioLevelFrame&)>) {}
+    virtual void setInputSource(const std::string&) {}
+    virtual void applyRuntimeSettings(const Config&) {}
 };
 
 class IAsrEngine {
@@ -42,6 +46,8 @@ public:
     virtual void setRecognitionBusyCallback(std::function<void(bool)>) {}
     // Cumulative confirmed raw text. Unsupported pipelines can leave this unset.
     virtual void setConfirmedTextCallback(std::function<void(const std::string&)>) {}
+    virtual void setInputSource(const std::string&) {}
+    virtual void applyRuntimeSettings(const Config&) {}
 };
 
 class ICommitter {

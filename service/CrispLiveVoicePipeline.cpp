@@ -94,6 +94,28 @@ void CrispLiveVoicePipeline::setAudioLevelCallback(std::function<void(const Audi
     audioLevelCallback_ = std::move(callback);
 }
 
+void CrispLiveVoicePipeline::setInputSource(const std::string& source)
+{
+    cfg_.pwRecord.source = source;
+}
+
+void CrispLiveVoicePipeline::applyRuntimeSettings(const Config& config)
+{
+    cfg_.pwRecord = config.pwRecord;
+    cfg_.recordingsDir = config.recordingsDir;
+    cfg_.language = config.language;
+    cfg_.hotwords = config.hotwords;
+    cfg_.noiseSuppression = config.noiseSuppression;
+    cfg_.streamStepMs = config.streamStepMs;
+    cfg_.saveLiveDebugAudio = config.saveLiveDebugAudio;
+    cfg_.vadBackend = config.vadBackend;
+    cfg_.vadModelPath = config.vadModelPath;
+    cfg_.vadThreshold = config.vadThreshold;
+    cfg_.vadEndThreshold = config.vadEndThreshold;
+    cfg_.vadMinSpeechMs = config.vadMinSpeechMs;
+    cfg_.vadMinSilenceMs = config.vadMinSilenceMs;
+}
+
 void CrispLiveVoicePipeline::setConfirmedTextCallback(
     std::function<void(const std::string&)> callback)
 {
@@ -153,6 +175,10 @@ void CrispLiveVoicePipeline::appendReplayAudio(std::vector<int16_t> samples)
 
 void CrispLiveVoicePipeline::startImpl(bool replay)
 {
+    if (!replay
+        && queryInputSourceStatus(cfg_.pwRecord.source) == InputSourceStatus::Unavailable) {
+        throw std::runtime_error("no audio input detected");
+    }
     replaying_ = replay;
     denoiser_ = cfg_.noiseSuppression ? std::make_unique<StreamingDenoiser>() : nullptr;
     queueHighWaterSamples_ = 0;
@@ -555,7 +581,13 @@ std::string CrispLiveVoicePipeline::finish()
         std::vector<std::string> debugResults;
         LivePipelineMetrics debugMetrics;
         if (!cancelled_) {
-            if (nativeStreaming_) {
+            if (inputSamples_ == 0) {
+                // No PCM arrived from the capture source (for example, there
+                // is no available input device). Avoid flushing/decoding an
+                // empty stream; VoiceSession will publish NO_SPEECH for the
+                // empty result. cleanupAfterFinish() cancels the idle workers.
+                log("live capture produced no audio; skipping ASR finalization");
+            } else if (nativeStreaming_) {
                 finalText = streamTranscriber_->finish();
                 debugResults.push_back(finalText);
                 debugMetrics.inputSamples = inputSamples_;

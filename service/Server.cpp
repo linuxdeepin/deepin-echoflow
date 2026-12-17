@@ -158,6 +158,7 @@ int Server::run(int activationFd, const std::filesystem::path& serverPath)
     auto lastActivity = Clock::now();
     auto lastState = session_.state();
     bool reloadSettings = false;
+    std::optional<Config> pendingRuntimeSettings;
     char buf[4096];
     while (!shutdownRequested.load(std::memory_order_relaxed)) {
         const auto now = Clock::now();
@@ -170,6 +171,10 @@ int Server::run(int activationFd, const std::filesystem::path& serverPath)
         }
         if (reloadSettings && state == SessionState::Idle) {
             return 0;
+        }
+        if (state == SessionState::Idle && pendingRuntimeSettings) {
+            session_.applyRuntimeSettings(*pendingRuntimeSettings);
+            pendingRuntimeSettings.reset();
         }
         if (state == SessionState::Idle && now - lastActivity >= timeout) {
             log("service idle timeout reached; exiting normally");
@@ -226,6 +231,35 @@ int Server::run(int activationFd, const std::filesystem::path& serverPath)
             } else if (source.fd == fd && verb == "RELOAD_SETTINGS") {
                 reloadSettings = true;
                 reply = "OK\n";
+            } else if (source.fd == fd && verb == "SET_INPUT_SOURCE") {
+                const std::string sourceName = space == std::string::npos
+                    ? std::string() : trim(command.substr(space + 1));
+                try {
+                    if (session_.state() == SessionState::Idle) {
+                        reply = session_.setInputSource(sourceName) + "\n";
+                    } else {
+                        Config pending = startupConfig_ ? startupConfig_->loadCurrent() : cfg_;
+                        pending.pwRecord.source = sourceName;
+                        pendingRuntimeSettings = std::move(pending);
+                        reply = "QUEUED\n";
+                    }
+                } catch (const std::exception& error) {
+                    log(std::string("input source update rejected: ") + error.what());
+                    reply = "ERR invalid-settings\n";
+                }
+            } else if (source.fd == fd && verb == "APPLY_RUNTIME_SETTINGS") {
+                try {
+                    const Config updated = startupConfig_ ? startupConfig_->loadCurrent() : cfg_;
+                    if (session_.state() == SessionState::Idle) {
+                        reply = session_.applyRuntimeSettings(updated) + "\n";
+                    } else {
+                        pendingRuntimeSettings = updated;
+                        reply = "QUEUED\n";
+                    }
+                } catch (const std::exception& error) {
+                    log(std::string("runtime settings update rejected: ") + error.what());
+                    reply = "ERR invalid-settings\n";
+                }
             } else {
                 reply = isAllowed(command) ? session_.handleCommand(command) + "\n"
                                            : "ERR unknown-command\n";

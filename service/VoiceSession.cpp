@@ -411,6 +411,47 @@ void VoiceSession::setTextPolisher(ITextPolisher* polisher)
     }
 }
 
+std::string VoiceSession::setInputSource(const std::string& source)
+{
+    Config updated = cfg_;
+    updated.pwRecord.source = source;
+    return applyRuntimeSettings(updated);
+}
+
+std::string VoiceSession::applyRuntimeSettings(const Config& updated)
+{
+    if (state() != SessionState::Idle) return "BUSY";
+
+    cfg_.pwRecord = updated.pwRecord;
+    cfg_.recordingsDir = updated.recordingsDir;
+    cfg_.minRecordSeconds = updated.minRecordSeconds;
+    cfg_.language = updated.language;
+    cfg_.hotwords = updated.hotwords;
+    cfg_.noiseSuppression = updated.noiseSuppression;
+    cfg_.streamStepMs = updated.streamStepMs;
+    cfg_.saveLiveDebugAudio = updated.saveLiveDebugAudio;
+    cfg_.punctuationMode = updated.punctuationMode;
+    cfg_.englishNumberSpacing = updated.englishNumberSpacing;
+    cfg_.logTranscripts = updated.logTranscripts;
+    cfg_.vadBackend = updated.vadBackend;
+    cfg_.vadModelPath = updated.vadModelPath;
+    cfg_.vadThreshold = updated.vadThreshold;
+    cfg_.vadEndThreshold = updated.vadEndThreshold;
+    cfg_.vadMinSpeechMs = updated.vadMinSpeechMs;
+    cfg_.vadMinSilenceMs = updated.vadMinSilenceMs;
+
+    if (partialCallbackState_) {
+        std::lock_guard<std::mutex> lock(partialCallbackState_->mutex);
+        partialCallbackState_->punctuationMode = cfg_.punctuationMode;
+        partialCallbackState_->englishNumberSpacing = cfg_.englishNumberSpacing;
+        partialCallbackState_->language = cfg_.language.value_or("");
+    }
+    if (livePipeline_) livePipeline_->applyRuntimeSettings(updated);
+    if (recorder_) recorder_->applyRuntimeSettings(updated);
+    log("runtime settings applied for next recording");
+    return "OK";
+}
+
 std::string VoiceSession::handleCommand(const std::string& command)
 {
     std::string cmd = trim(command);
@@ -594,7 +635,9 @@ std::string VoiceSession::startRecording(RecordingSource source, std::uint64_t r
         std::string lower = error;
         std::transform(lower.begin(), lower.end(), lower.begin(),
                        [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-        if (lower.find("busy") != std::string::npos || lower.find("in use") != std::string::npos) {
+        if (error == "no audio input detected") {
+            ui_.send("NO_SPEECH");
+        } else if (lower.find("busy") != std::string::npos || lower.find("in use") != std::string::npos) {
             ui_.send("MICROPHONE_BUSY");
         }
         return result;

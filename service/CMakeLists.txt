@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Hualet Wang
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+find_package(Qt6 REQUIRED COMPONENTS Core DBus)
+
 add_library(echoflow_service STATIC
     AsrHotwords.cpp
     AudioLevelMeter.cpp
@@ -35,7 +37,7 @@ add_library(echoflow_service STATIC
     VoiceSession.cpp)
 
 target_include_directories(echoflow_service PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(echoflow_service PUBLIC crispasr-lib echoflow_crisp_chat)
+target_link_libraries(echoflow_service PUBLIC crispasr-lib echoflow_crisp_chat Qt6::Core Qt6::DBus)
 # Only for llama.h's log hook in LocalLlmPolisher.cpp.
 target_link_libraries(echoflow_service PRIVATE crispasr-llama-core echoflow_rnnoise PkgConfig::SAMPLERATE)
 

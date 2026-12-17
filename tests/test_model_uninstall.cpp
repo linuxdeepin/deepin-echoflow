@@ -14,9 +14,19 @@
 #include <DSettings>
 #include <DSettingsOption>
 #include <QApplication>
+#include <QDBusAbstractAdaptor>
+#include <QDBusMetaType>
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusObjectPath>
+#include <QProcess>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QColor>
 #include <QCursor>
 #include <QScreen>
+#include <QSet>
 #include <QScopeGuard>
 #include <QDir>
 #include <QFile>
@@ -33,10 +43,36 @@
 #include <QToolButton>
 #include <QtTest>
 
+#include <algorithm>
 #include <fstream>
+#include <csignal>
+#include <unistd.h>
+#include <limits>
+#include <memory>
 #include <functional>
 
 using namespace echoflow;
+
+struct FakeActivePort {
+    QString name;
+    QString description;
+    uchar availability = 0;
+};
+Q_DECLARE_METATYPE(FakeActivePort)
+
+QDBusArgument &operator<<(QDBusArgument &argument, const FakeActivePort &port) {
+    argument.beginStructure();
+    argument << port.name << port.description << port.availability;
+    argument.endStructure();
+    return argument;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &argument, FakeActivePort &port) {
+    argument.beginStructure();
+    argument >> port.name >> port.description >> port.availability;
+    argument.endStructure();
+    return argument;
+}
 
 class FakeShortcutCaptureGuard : public ShortcutCaptureGuard {
 public:
@@ -56,6 +92,83 @@ static FakeShortcutCaptureGuard *useFakeShortcutGuard(SettingsViewModel *viewMod
     return guard;
 }
 
+class FakeDdeAudioRootAdaptor final : public QDBusAbstractAdaptor {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.deepin.dde.Audio1")
+    Q_PROPERTY(QString CardsWithoutUnavailable READ cardsWithoutUnavailable)
+    Q_PROPERTY(QList<QDBusObjectPath> Sources READ sources)
+public:
+    explicit FakeDdeAudioRootAdaptor(QObject *parent) : QDBusAbstractAdaptor(parent) {}
+    bool inputPresent = true;
+    QString cardsWithoutUnavailable() const {
+        if (!inputPresent) return QStringLiteral("[]");
+        return QStringLiteral(R"([{"Id":10,"Name":"Test Card","Ports":[{"Name":"mic","Enabled":true,"Description":"Fallback Mic","Direction":2}]}])");
+    }
+    QList<QDBusObjectPath> sources() const {
+        QList<QDBusObjectPath> result;
+        if (inputPresent) result.push_back(QDBusObjectPath(QStringLiteral("/org/deepin/dde/Audio1/Source10")));
+        result.push_back(QDBusObjectPath(QStringLiteral("/org/deepin/dde/Audio1/SourceVirtual")));
+        return result;
+    }
+};
+
+class FakeDdeAudioSourceAdaptor final : public QDBusAbstractAdaptor {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.deepin.dde.Audio1.Source")
+    Q_PROPERTY(uint Card READ card CONSTANT)
+    Q_PROPERTY(QString Name READ name CONSTANT)
+    Q_PROPERTY(FakeActivePort ActivePort READ activePort CONSTANT)
+public:
+    FakeDdeAudioSourceAdaptor(QObject *parent, uint card, QString name)
+        : QDBusAbstractAdaptor(parent), card_(card), name_(std::move(name)) {}
+    uint card() const { return card_; }
+    QString name() const { return name_; }
+    FakeActivePort activePort() const {
+        return {QStringLiteral("mic-active"), QStringLiteral("Active Mic"), uchar(0)};
+    }
+private:
+    uint card_;
+    QString name_;
+};
+
+class FakeDdeAudioService final : public QObject {
+public:
+    static QString serviceName() { return QStringLiteral("org.deepin.echoflow.TestAudio"); }
+    FakeDdeAudioService() {
+        qDBusRegisterMetaType<FakeActivePort>();
+        new FakeDdeAudioRootAdaptor(this);
+        auto *physical = new QObject(this);
+        new FakeDdeAudioSourceAdaptor(physical, 10, QStringLiteral("test.physical-mic"));
+        auto *virtualSource = new QObject(this);
+        new FakeDdeAudioSourceAdaptor(virtualSource, std::numeric_limits<uint>::max(),
+                                      QStringLiteral("test.virtual-source"));
+        auto bus = QDBusConnection::sessionBus();
+        ready_ = bus.registerService(serviceName())
+            && bus.registerObject(QStringLiteral("/org/deepin/dde/Audio1"), this,
+                                  QDBusConnection::ExportAdaptors)
+            && bus.registerObject(QStringLiteral("/org/deepin/dde/Audio1/Source10"), physical,
+                                  QDBusConnection::ExportAdaptors)
+            && bus.registerObject(QStringLiteral("/org/deepin/dde/Audio1/SourceVirtual"), virtualSource,
+                                  QDBusConnection::ExportAdaptors);
+    }
+    ~FakeDdeAudioService() override {
+        if (ready_) {
+            auto bus = QDBusConnection::sessionBus();
+            bus.unregisterObject(QStringLiteral("/org/deepin/dde/Audio1/Source10"));
+            bus.unregisterObject(QStringLiteral("/org/deepin/dde/Audio1/SourceVirtual"));
+            bus.unregisterObject(QStringLiteral("/org/deepin/dde/Audio1"));
+            bus.unregisterService(serviceName());
+        }
+    }
+    bool ready() const { return ready_; }
+    void setInputPresent(bool present) { rootAdaptor()->inputPresent = present; }
+private:
+    FakeDdeAudioRootAdaptor *rootAdaptor() const {
+        return findChild<FakeDdeAudioRootAdaptor *>();
+    }
+    bool ready_ = false;
+};
+
 class TestModelUninstall : public QObject {
     Q_OBJECT
 
@@ -64,7 +177,7 @@ private slots:
     void cleanupTestCase();
     void requestedSettingsDefaults();
     void recognitionLanguageChoices();
-    void microphoneHotplugFallsBackToSystem();
+    void microphoneChoicesMatchDdeAudioSources();
     void downloadButtonKeepsItsLabel();
     void polishRequiresInstalledModel();
     void keyboardShortcutPickersAvoidConflicts();
@@ -87,35 +200,51 @@ private slots:
 
 private:
     QTemporaryDir configDirectory_;
-    QTemporaryDir audioToolsDirectory_;
-    QString audioSourcesPath_;
-    QByteArray originalPath_;
+    std::unique_ptr<FakeDdeAudioService> fakeAudioService_;
+    qint64 dbusDaemonPid_ = -1;
+    QByteArray originalAudioService_;
+    QByteArray originalSessionBusAddress_;
 };
 
 void TestModelUninstall::initTestCase() {
     QVERIFY(configDirectory_.isValid());
-    QVERIFY(audioToolsDirectory_.isValid());
-    originalPath_ = qgetenv("PATH");
-    audioSourcesPath_ = audioToolsDirectory_.filePath(QStringLiteral("sources"));
-    QFile sources(audioSourcesPath_);
-    QVERIFY(sources.open(QIODevice::WriteOnly));
-    sources.close();
-    QFile pactl(audioToolsDirectory_.filePath(QStringLiteral("pactl")));
-    QVERIFY(pactl.open(QIODevice::WriteOnly));
-    pactl.write("#!/bin/sh\ncat '");
-    pactl.write(audioSourcesPath_.toUtf8());
-    pactl.write("'\n");
-    pactl.close();
-    QVERIFY(pactl.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
-    qputenv("PATH", audioToolsDirectory_.path().toUtf8() + ':' + originalPath_);
     auto iconPaths = Dtk::Gui::DIconTheme::dciThemeSearchPaths();
     iconPaths.prepend(QStringLiteral(":/dsg"));
     Dtk::Gui::DIconTheme::setDciThemeSearchPaths(iconPaths);
+    originalSessionBusAddress_ = qgetenv("DBUS_SESSION_BUS_ADDRESS");
+    qunsetenv("DBUS_SESSION_BUS_ADDRESS");
+    QProcess dbusLauncher;
+    dbusLauncher.start(QStringLiteral("dbus-daemon"),
+        {QStringLiteral("--session"), QStringLiteral("--fork"),
+         QStringLiteral("--print-address=1"), QStringLiteral("--print-pid=1")});
+    QVERIFY(dbusLauncher.waitForFinished(3000));
+    QVERIFY(dbusLauncher.exitStatus() == QProcess::NormalExit && dbusLauncher.exitCode() == 0);
+    const auto outputLines = dbusLauncher.readAllStandardOutput().split('\n');
+    QVERIFY(outputLines.size() >= 2 && !outputLines[0].isEmpty());
+    bool pidOk = false;
+    dbusDaemonPid_ = outputLines[1].toLongLong(&pidOk);
+    QVERIFY(pidOk && dbusDaemonPid_ > 1);
+    qputenv("DBUS_SESSION_BUS_ADDRESS", outputLines[0]);
+    originalAudioService_ = qgetenv("ECHOFLOW_DDE_AUDIO_SERVICE");
+    qputenv("ECHOFLOW_DDE_AUDIO_SERVICE", FakeDdeAudioService::serviceName().toUtf8());
+    fakeAudioService_ = std::make_unique<FakeDdeAudioService>();
+    QVERIFY2(fakeAudioService_->ready(), "failed to register fake DDE Audio D-Bus service");
     QVERIFY(EchoFlowSettings::instance()->init(configDirectory_.filePath(QStringLiteral("config.ini"))));
 }
 
 void TestModelUninstall::cleanupTestCase() {
-    qputenv("PATH", originalPath_);
+    fakeAudioService_.reset();
+    if (originalAudioService_.isNull()) qunsetenv("ECHOFLOW_DDE_AUDIO_SERVICE");
+    else qputenv("ECHOFLOW_DDE_AUDIO_SERVICE", originalAudioService_);
+    QDBusConnection::sessionBus().disconnectFromBus(QStringLiteral("qt_default_session_bus"));
+    if (dbusDaemonPid_ > 1) {
+        kill(static_cast<pid_t>(dbusDaemonPid_), SIGTERM);
+        for (int attempt = 0; attempt < 20 && kill(static_cast<pid_t>(dbusDaemonPid_), 0) == 0; ++attempt)
+            QTest::qWait(25);
+        dbusDaemonPid_ = -1;
+    }
+    if (originalSessionBusAddress_.isNull()) qunsetenv("DBUS_SESSION_BUS_ADDRESS");
+    else qputenv("DBUS_SESSION_BUS_ADDRESS", originalSessionBusAddress_);
 }
 
 void TestModelUninstall::requestedSettingsDefaults() {
@@ -149,66 +278,42 @@ void TestModelUninstall::recognitionLanguageChoices() {
     QCOMPARE(settings->option(QStringLiteral("basic.recognition.language"))->value().toString(), QString());
 }
 
-void TestModelUninstall::microphoneHotplugFallsBackToSystem() {
-    auto writeDevices = [&](const QByteArray &contents) {
-        QFile output(audioSourcesPath_);
-        if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-        return output.write(contents) == contents.size();
-    };
-    const QByteArray connected("Source #1\n    Name: test.microphone\n    Description: Test microphone\n");
-    QVERIFY(writeDevices(connected));
-
+void TestModelUninstall::microphoneChoicesMatchDdeAudioSources() {
     auto *settings = EchoFlowSettings::instance();
     auto option = settings->dsettings()->option(QStringLiteral("basic.recording.source"));
     QVERIFY(option);
-    option->setValue(QString());
     SettingsDialog dialog(settings->dsettings(), configDirectory_.filePath(QStringLiteral("control.sock")));
     QVERIFY(dialog.window());
     auto *bridge = qobject_cast<SettingsViewModel *>(dialog.window()->property("settingsBridge").value<QObject *>());
     QVERIFY(bridge);
-    QSignalSpy changes(bridge, &SettingsViewModel::valuesChanged);
     QSignalSpy fallback(settings, &EchoFlowSettings::microphoneFallbackToSystem);
-    const auto notify = [&] {
-        return QMetaObject::invokeMethod(settings, "audioPropertiesChanged", Qt::DirectConnection,
-            Q_ARG(QString, QStringLiteral("org.deepin.dde.Audio1")),
-            Q_ARG(QVariantMap, (QVariantMap{{QStringLiteral("CardsWithoutUnavailable"), QStringLiteral("[]")}})),
-            Q_ARG(QStringList, QStringList{}));
-    };
-    const auto labelFor = [&] {
-        for (const auto &choice : bridge->choices(QStringLiteral("basic.recording.source"))) {
-            const auto item = choice.toMap();
-            if (item.value(QStringLiteral("key")).toString() == QLatin1String("test.microphone"))
-                return item.value(QStringLiteral("label")).toString();
-        }
-        return QString();
-    };
-    QVERIFY(notify());
-    QTRY_COMPARE(labelFor(), QStringLiteral("Test microphone"));
+
+    QVERIFY(QMetaObject::invokeMethod(settings, "refreshAudioSources", Qt::DirectConnection));
     auto choices = bridge->choices(QStringLiteral("basic.recording.source"));
     QCOMPARE(choices.size(), 2);
     QCOMPARE(choices.first().toMap().value(QStringLiteral("label")).toString(), QStringLiteral("System microphone"));
-    QCOMPARE(choices.at(1).toMap().value(QStringLiteral("key")).toString(), QStringLiteral("test.microphone"));
-    option->setValue(QStringLiteral("test.microphone"));
-    QVERIFY(writeDevices({}));
-    changes.clear();
-    QVERIFY(notify());
+    QCOMPARE(choices.at(1).toMap().value(QStringLiteral("key")).toString(), QStringLiteral("test.physical-mic"));
+    QCOMPARE(choices.at(1).toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("Active Mic (Test Card)"));
+    // A virtual source has no physical card/input port and must be excluded.
+    QVERIFY(std::none_of(choices.cbegin(), choices.cend(), [](const QVariant &choice) {
+        return choice.toMap().value(QStringLiteral("key")).toString()
+            == QLatin1String("test.virtual-source");
+    }));
+
+    option->setValue(QStringLiteral("test.physical-mic"));
+    fakeAudioService_->setInputPresent(false);
+    QMetaObject::invokeMethod(settings, "audioPropertiesChanged", Qt::DirectConnection,
+        Q_ARG(QString, QStringLiteral("org.deepin.dde.Audio1")),
+        Q_ARG(QVariantMap, (QVariantMap{{QStringLiteral("CardsWithoutUnavailable"), QStringLiteral("[]")},
+                                       {QStringLiteral("Sources"), QVariantList{}}})),
+        Q_ARG(QStringList, QStringList{}));
     QTRY_COMPARE(option->value().toString(), QString());
-    QCOMPARE(labelFor(), QString());
     QCOMPARE(fallback.size(), 1);
-    QVERIFY(!changes.isEmpty());
     choices = bridge->choices(QStringLiteral("basic.recording.source"));
     QCOMPARE(choices.size(), 1);
-    const auto defaultChoice = choices.first().toMap();
-    QCOMPARE(defaultChoice.value(QStringLiteral("key")).toString(), QString());
-    QCOMPARE(defaultChoice.value(QStringLiteral("label")).toString(), QStringLiteral("System microphone"));
-    QVERIFY(writeDevices(connected));
-    QVERIFY(notify());
-    QTRY_COMPARE(labelFor(), QStringLiteral("Test microphone"));
-    choices = bridge->choices(QStringLiteral("basic.recording.source"));
-    QCOMPARE(choices.size(), 2);
-    QCOMPARE(choices.first().toMap().value(QStringLiteral("label")).toString(), QStringLiteral("System microphone"));
-    QCOMPARE(option->value().toString(), QString());
-    QCOMPARE(fallback.size(), 1);
+    QCOMPARE(choices.first().toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("System microphone"));
 }
 
 void TestModelUninstall::downloadButtonKeepsItsLabel() {

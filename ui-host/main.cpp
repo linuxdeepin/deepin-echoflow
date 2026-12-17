@@ -35,6 +35,9 @@
 #include <QScreen>
 #include <QRect>
 #include <QScopeGuard>
+#include <QSet>
+#include <QSettings>
+#include <QMap>
 #include <QSocketNotifier>
 #include <QStandardPaths>
 #include <QString>
@@ -572,7 +575,34 @@ int main(int argc, char **argv) {
                      &app, [&controller] { controller.setVoiceUiEnabled(true); });
 
     bool shuttingDown = false;
-    bool settingsChanged = false;
+    QMap<QString, QVariant> settingsBaseline;
+    QSet<QString> settingsNeedingReload;
+    const auto readSettingsSnapshot = [&configPath] {
+        QSettings file(configPath, QSettings::IniFormat);
+        QMap<QString, QVariant> snapshot;
+        for (const QString &key : file.allKeys()) snapshot.insert(key, file.value(key));
+        return snapshot;
+    };
+    const QSet<QString> runtimeSettingKeys{
+        QStringLiteral("basic.recording.source"),
+        QStringLiteral("basic.recording.min_record_seconds"),
+        QStringLiteral("basic.recording.rate"),
+        QStringLiteral("basic.recording.channels"),
+        QStringLiteral("basic.recording.format"),
+        QStringLiteral("basic.recognition.language"),
+        QStringLiteral("basic.recognition.hotwords"),
+        QStringLiteral("basic.recognition.noise_suppression"),
+        QStringLiteral("basic.recognition.stream_step_ms"),
+        QStringLiteral("advanced.vad.backend"),
+        QStringLiteral("advanced.vad.threshold"),
+        QStringLiteral("advanced.vad.end_threshold"),
+        QStringLiteral("advanced.vad.min_speech_ms"),
+        QStringLiteral("advanced.vad.min_silence_ms"),
+        QStringLiteral("advanced.storage.save_live_debug_audio"),
+        QStringLiteral("advanced.storage.recordings_dir"),
+        QStringLiteral("advanced.storage.log_transcripts"),
+        QStringLiteral("other.output.punctuation_mode"),
+        QStringLiteral("other.output.english_number_spacing")};
     QPointer<echoflow::SettingsDialog> settingsDialog;
     QPointer<OnboardingDialog> onboardingDialog;
     QObject::connect(&server, &UiSocketServer::shortcutCaptured, &app,
@@ -582,40 +612,57 @@ int main(int argc, char **argv) {
     auto openSettings = [&]() {
         if (!settingsDialog) {
             auto *settings = echoflow::EchoFlowSettings::instance()->dsettings();
-            settingsChanged = false;
+            echoflow::EchoFlowSettings::instance()->sync();
+            settingsBaseline = readSettingsSnapshot();
+            settingsNeedingReload.clear();
             settingsDialog = new echoflow::SettingsDialog(settings, controlPath, &app);
             QObject::connect(settings, &Dtk::Core::DSettings::valueChanged,
                              settingsDialog,
-                             [settings, &settingsChanged, controlPath, &shuttingDown](
-                                 const QString &key) {
+                             [settings, &settingsBaseline, &settingsNeedingReload, &readSettingsSnapshot,
+                              &runtimeSettingKeys, controlPath, &shuttingDown](const QString &key) {
                 if (key == QLatin1String(echoflow::kKeyboardHoldKey)
                     || key == QLatin1String(echoflow::kKeyboardHandsFreeKey)
                     || key == QLatin1String(echoflow::kGlobalWakeupKey)) {
                     return;
                 }
 
-                settingsChanged = true;
-                const bool textFormattingChanged =
-                    key == QStringLiteral("other.output.punctuation_mode")
-                    || key == QStringLiteral("other.output.english_number_spacing");
-                if (textFormattingChanged && !shuttingDown) {
-                    // Persist and ask the socket-activated service to reload
-                    // immediately; the current utterance finishes with its
-                    // existing settings, while the next one uses the new values.
-                    echoflow::EchoFlowSettings::instance()->sync();
-                    if (sendControlCommand(controlPath, "RELOAD_SETTINGS")) {
-                        settingsChanged = false;
+                echoflow::EchoFlowSettings::instance()->sync();
+                const auto currentSettings = readSettingsSnapshot();
+                const QString persistedKey = key + QStringLiteral("/value");
+                const bool valueChanged = settingsBaseline.contains(persistedKey)
+                    != currentSettings.contains(persistedKey)
+                    || settingsBaseline.value(persistedKey) != currentSettings.value(persistedKey);
+                if (runtimeSettingKeys.contains(key)) {
+                    if (valueChanged && !shuttingDown) {
+                        sendControlCommand(controlPath, "APPLY_RUNTIME_SETTINGS");
+                        settingsBaseline.insert(persistedKey, currentSettings.value(persistedKey));
                     }
+                    settingsNeedingReload.remove(key);
+                    return;
                 }
+
+                if (valueChanged) settingsNeedingReload.insert(key);
+                else settingsNeedingReload.remove(key);
             });
             QObject::connect(settingsDialog, &echoflow::SettingsDialog::usageGuideRequested,
                              guideAction, &QAction::trigger);
             QObject::connect(settingsDialog, &echoflow::SettingsDialog::closed, &app, [&]() {
                 echoflow::EchoFlowSettings::instance()->sync();
-                if (!shuttingDown && settingsChanged) {
-                    sendControlCommand(controlPath, "RELOAD_SETTINGS");
-                    settingsChanged = false;
+                const auto currentSettings = readSettingsSnapshot();
+                bool requiresReload = false;
+                for (const QString &changedKey : settingsNeedingReload) {
+                    const QString persistedKey = changedKey + QStringLiteral("/value");
+                    if (settingsBaseline.contains(persistedKey) != currentSettings.contains(persistedKey)
+                        || settingsBaseline.value(persistedKey) != currentSettings.value(persistedKey)) {
+                        requiresReload = true;
+                        break;
+                    }
                 }
+                if (!shuttingDown && requiresReload) {
+                    sendControlCommand(controlPath, "RELOAD_SETTINGS");
+                }
+                settingsBaseline = currentSettings;
+                settingsNeedingReload.clear();
                 auto *closedDialog = settingsDialog.data();
                 settingsDialog = nullptr;
                 if (closedDialog) closedDialog->deleteLater();

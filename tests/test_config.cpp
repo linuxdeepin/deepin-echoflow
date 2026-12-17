@@ -46,6 +46,7 @@ private slots:
     void formatTranscriptPreservesDecimalPoints();
     void formatTranscriptHandlesLanguageSpecificSentencePunctuation();
     void loadDtkConfReadsTextFormattingAndMigratesLegacySetting();
+    void configSnapshotCanLoadLatestRuntimeValues();
 };
 
 void TestConfig::shortcutConfigFollowsLiveUiOverride()
@@ -548,6 +549,38 @@ void TestConfig::stripPunctuationTrimsWholeCodePoints() {
     QCOMPARE(QString::fromStdString(stripPunctuation("。！？ \t")), QStringLiteral(""));
     QCOMPARE(QString::fromStdString(stripPunctuation("")), QStringLiteral(""));
 }
+
+void TestConfig::configSnapshotCanLoadLatestRuntimeValues()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("runtime.conf"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    const QByteArray initialContents = "[basic.recording.source]\nvalue=mic.one\n"
+                               "[basic.recognition.noise_suppression]\nvalue=false\n";
+    QCOMPARE(file.write(initialContents), qint64(initialContents.size()));
+    file.close();
+
+    ConfigFileSnapshot snapshot(path.toStdString());
+    QVERIFY(!snapshot.changed());
+    Config initial = snapshot.load();
+    QCOMPARE(QString::fromStdString(initial.pwRecord.source), QStringLiteral("mic.one"));
+
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    const QByteArray updated = "[basic.recording.source]\nvalue=mic.two\n"
+                              "[basic.recognition.noise_suppression]\nvalue=true\n";
+    QCOMPARE(file.write(updated), qint64(updated.size()));
+    file.close();
+    QVERIFY(snapshot.changed());
+
+    const Config current = snapshot.loadCurrent();
+    QCOMPARE(QString::fromStdString(current.pwRecord.source), QStringLiteral("mic.two"));
+    QVERIFY(current.noiseSuppression);
+    // load() deliberately remains pinned to the startup snapshot.
+    QCOMPARE(QString::fromStdString(snapshot.load().pwRecord.source), QStringLiteral("mic.one"));
+}
+
 
 QTEST_GUILESS_MAIN(TestConfig)
 #include "test_config.moc"

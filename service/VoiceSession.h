@@ -49,6 +49,9 @@ public:
     void setTextPolisher(ITextPolisher* polisher);
 
     std::string handleCommand(const std::string& command);
+    // Update a capture-only option without rebuilding the recognizer/model.
+    std::string setInputSource(const std::string& source);
+    std::string applyRuntimeSettings(const Config& config);
     SessionState state() const;
 
 private:

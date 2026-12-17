@@ -727,6 +727,16 @@ Config ConfigFileSnapshot::load() const
     return parseDtkConf(in, path_);
 }
 
+Config ConfigFileSnapshot::loadCurrent() const
+{
+    const auto contents = readConfigContents(path_);
+    if (!contents) {
+        throw std::runtime_error("cannot read current config: " + path_.string());
+    }
+    std::istringstream in(*contents);
+    return parseDtkConf(in, path_);
+}
+
 bool ConfigFileSnapshot::changed() const
 {
     return contents_ != readConfigContents(path_);
