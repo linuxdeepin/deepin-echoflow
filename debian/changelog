@@ -1,3 +1,16 @@
+deepin-echoflow (0.2.20) unstable; urgency=medium
+
+  * Rebuild the settings dialog in QML with support for left/right
+    modifiers, key combos, shortcut capture, global wake-up, and
+    automatic audio source refresh when devices are hot-plugged.
+  * Rebuild the onboarding flow in QML with dynamic setup progress,
+    model selection, shortcut configuration, and voice test controls.
+  * Render the tooltip capsule background as a local frosted layer
+    instead of window-level blur to avoid edge outlines and blurred
+    transparent padding.
+
+ -- Wang Yu <wangyu@uniontech.com>  Thu, 17 Dec 2026 10:05:43 +0800
+
 deepin-echoflow (0.2.19) unstable; urgency=medium
 
   * Add three punctuation modes (keep, replace with space, drop the final
