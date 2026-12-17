@@ -7,13 +7,20 @@
 
 #include <QDir>
 #include <QDBusConnection>
+#include <algorithm>
+#include <QDBusArgument>
+#include <QDBusMessage>
+#include <QElapsedTimer>
+#include <QDBusObjectPath>
 #include <QDBusServiceWatcher>
 #include <QTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QList>
 #include <QMap>
-#include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStringList>
@@ -34,8 +41,15 @@ const QString kPolishEnabled = QStringLiteral("basic.polish.enabled");
 struct AudioSourceItem {
     QString name;
     QString description;
-    bool available = true;
 };
+
+QString ddeAudioServiceName() {
+#ifdef ECHOFLOW_TESTING
+    const QString testService = qEnvironmentVariable("ECHOFLOW_DDE_AUDIO_SERVICE");
+    if (!testService.isEmpty()) return testService;
+#endif
+    return QStringLiteral("org.deepin.dde.Audio1");
+}
 
 QString sourceDisplayName(const AudioSourceItem &source, const QMap<QString, int> &descriptionCounts) {
     QString description = source.description;
@@ -51,51 +65,132 @@ QString sourceDisplayName(const AudioSourceItem &source, const QMap<QString, int
     return description + QStringLiteral(" (") + source.name + QStringLiteral(")");
 }
 
-QString fallbackSourceDescription(const QString &name) {
-    if (name.contains(QStringLiteral("__Mic1__source"))) {
-        return QStringLiteral("Digital Microphone");
-    }
-    if (name.contains(QStringLiteral("__Mic2__source"))) {
-        return QStringLiteral("Stereo Microphone");
-    }
-    return name;
+bool ddeAudioServiceRegistered(const QDBusConnection &bus, int timeoutMs) {
+    if (timeoutMs <= 0) return false;
+    auto message = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
+        QStringLiteral("org.freedesktop.DBus"), QStringLiteral("NameHasOwner"));
+    message << ddeAudioServiceName();
+    const auto reply = bus.call(message, QDBus::Block, timeoutMs);
+    return reply.type() == QDBusMessage::ReplyMessage
+        && !reply.arguments().isEmpty() && reply.arguments().front().toBool();
 }
 
-QList<AudioSourceItem> parseAudioSources(const QString &output, bool shortList) {
-    QList<AudioSourceItem> sources;
-    if (shortList) {
-        for (const QString &line : output.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-            const auto fields = line.split(QLatin1Char('\t'));
-            if (fields.size() >= 2 && !fields.at(1).isEmpty()
-                && !fields.at(1).endsWith(QStringLiteral(".monitor"))) {
-                sources << AudioSourceItem{fields.at(1), fallbackSourceDescription(fields.at(1))};
+QVariantMap ddeProperties(const QDBusConnection &bus, const QString &path,
+                          const QString &interfaceName, int timeoutMs, bool *ok) {
+    *ok = false;
+    if (timeoutMs <= 0) return {};
+    auto message = QDBusMessage::createMethodCall(
+        ddeAudioServiceName(), path,
+        QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("GetAll"));
+    message << interfaceName;
+    const auto reply = bus.call(message, QDBus::Block, timeoutMs);
+    *ok = reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty();
+    if (!*ok) return {};
+    QVariantMap properties;
+    const auto argument = reply.arguments().front().value<QDBusArgument>();
+    argument >> properties;
+    return properties;
+}
+
+QString activePortDescription(const QVariant &value) {
+    if (value.canConvert<QDBusArgument>()) {
+        const auto argument = value.value<QDBusArgument>();
+        if (argument.currentType() == QDBusArgument::StructureType) {
+            QString portName;
+            QString description;
+            uchar availability = 0;
+            argument.beginStructure();
+            argument >> portName >> description >> availability;
+            argument.endStructure();
+            if (!description.isEmpty()) return description;
+        }
+    }
+    const auto tuple = value.toList();
+    return tuple.size() > 1 ? tuple.at(1).toString() : QString();
+}
+
+QList<AudioSourceItem> queryAudioSources(bool *ok) {
+    *ok = false;
+    constexpr int kDbusTimeoutMs = 1800;
+    QElapsedTimer deadline;
+    deadline.start();
+    const auto remainingMs = [&deadline] {
+        return std::max(0, kDbusTimeoutMs - static_cast<int>(deadline.elapsed()));
+    };
+    const auto bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || remainingMs() == 0
+        || !ddeAudioServiceRegistered(bus, remainingMs())) return {};
+
+    bool rootPropertiesOk = false;
+    const auto root = ddeProperties(bus, QStringLiteral("/org/deepin/dde/Audio1"),
+        QStringLiteral("org.deepin.dde.Audio1"), remainingMs(), &rootPropertiesOk);
+    const QString cardsJson = root.value(QStringLiteral("CardsWithoutUnavailable")).toString();
+    const QVariant sourcesValue = root.value(QStringLiteral("Sources"));
+    if (!rootPropertiesOk || remainingMs() == 0 || cardsJson.isEmpty() || !sourcesValue.isValid()) return {};
+
+    const auto document = QJsonDocument::fromJson(cardsJson.toUtf8());
+    if (!document.isArray()) return {};
+
+    struct InputCard {
+        QString name;
+        QString fallbackPortDescription;
+    };
+    QMap<uint, InputCard> inputCards;
+    for (const auto &cardValue : document.array()) {
+        const auto card = cardValue.toObject();
+        const uint cardId = card.value(QStringLiteral("Id")).toVariant().toUInt();
+        const QString cardName = card.value(QStringLiteral("Name")).toString();
+        QString fallbackPortDescription;
+        for (const auto &portValue : card.value(QStringLiteral("Ports")).toArray()) {
+            const auto port = portValue.toObject();
+            // DDE Audio1 uses Direction=2 for capture/input ports.
+            if (port.value(QStringLiteral("Direction")).toInt() == 2
+                && port.value(QStringLiteral("Enabled")).toBool()) {
+                fallbackPortDescription = port.value(QStringLiteral("Description")).toString();
+                break;
             }
         }
-        return sources;
-    }
-    AudioSourceItem current;
-    const auto appendCurrent = [&] {
-        if (!current.name.isEmpty() && !current.name.endsWith(QStringLiteral(".monitor")) && current.available) {
-            if (current.description.isEmpty()) current.description = current.name;
-            sources << current;
+        if (!cardName.isEmpty() && !fallbackPortDescription.isEmpty()) {
+            inputCards.insert(cardId, {cardName, fallbackPortDescription});
         }
-    };
-    for (const QString &line : output.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-        if (line.startsWith(QStringLiteral("Source #"))) {
-            appendCurrent();
-            current = {};
-            continue;
-        }
-        const QString trimmed = line.trimmed();
-        if (trimmed.startsWith(QStringLiteral("Name: ")))
-            current.name = trimmed.mid(QStringLiteral("Name: ").size());
-        else if (trimmed.startsWith(QStringLiteral("Description: ")))
-            current.description = trimmed.mid(QStringLiteral("Description: ").size());
-        else if (trimmed.startsWith(QStringLiteral("[In] ")) && trimmed.contains(QStringLiteral("not available")))
-            current.available = false;
     }
-    appendCurrent();
-    return sources;
+
+    QList<QDBusObjectPath> sourcePaths;
+    if (sourcesValue.canConvert<QList<QDBusObjectPath>>()) {
+        sourcePaths = sourcesValue.value<QList<QDBusObjectPath>>();
+    } else if (sourcesValue.canConvert<QDBusArgument>()) {
+        const auto argument = sourcesValue.value<QDBusArgument>();
+        argument >> sourcePaths;
+    } else {
+        for (const auto &value : sourcesValue.toList()) {
+            if (value.canConvert<QDBusObjectPath>()) {
+                sourcePaths.push_back(value.value<QDBusObjectPath>());
+            }
+        }
+    }
+
+    QList<AudioSourceItem> result;
+    for (const auto &sourcePath : sourcePaths) {
+        if (remainingMs() == 0) return {};
+        bool sourcePropertiesOk = false;
+        const auto source = ddeProperties(bus, sourcePath.path(),
+            QStringLiteral("org.deepin.dde.Audio1.Source"), remainingMs(), &sourcePropertiesOk);
+        if (!sourcePropertiesOk) return {}; // keep the last known list on an incomplete snapshot
+        const uint cardId = source.value(QStringLiteral("Card")).toUInt();
+        const auto card = inputCards.constFind(cardId);
+        const QString sourceName = source.value(QStringLiteral("Name")).toString();
+        if (card == inputCards.cend() || sourceName.isEmpty()) continue;
+
+        // Prefer the currently active input port, matching Control Center.
+        // Fall back to an enabled input port if DDE does not expose ActivePort.
+        QString portDescription = activePortDescription(source.value(QStringLiteral("ActivePort")));
+        if (portDescription.isEmpty()) portDescription = card->fallbackPortDescription;
+        const QString label = portDescription + QStringLiteral(" (") + card->name + QStringLiteral(")");
+        result.push_back({sourceName, label});
+    }
+    *ok = true;
+    return result;
 }
 
 } // namespace
@@ -374,8 +469,10 @@ void EchoFlowSettings::refreshModelNameItems() {
 void EchoFlowSettings::audioPropertiesChanged(const QString &interface, const QVariantMap &changed,
                                               const QStringList &invalidated) {
     const auto cards = QStringLiteral("CardsWithoutUnavailable");
+    const auto sources = QStringLiteral("Sources");
     if (interface == QLatin1String("org.deepin.dde.Audio1")
-        && (changed.contains(cards) || invalidated.contains(cards))) {
+        && (changed.contains(cards) || invalidated.contains(cards)
+            || changed.contains(sources) || invalidated.contains(sources))) {
         audioRefreshTimer_->start();
     }
 }
@@ -386,55 +483,31 @@ void EchoFlowSettings::refreshAudioSources() {
         return;
     }
     audioRefreshRunning_ = true;
-    auto *process = new QProcess(this);
-    auto *timeout = new QTimer(process);
-    timeout->setSingleShot(true);
-    connect(timeout, &QTimer::timeout, process, &QProcess::kill);
-    const auto finish = [this, process](bool success, bool shortList) {
-        if (success && !audioRefreshAgain_) {
-            const auto sources = parseAudioSources(QString::fromLocal8Bit(process->readAllStandardOutput()), shortList);
-            QMap<QString, int> counts;
-            for (const auto &source : sources) ++counts[source.description];
-            audioSources_.clear();
-            for (const auto &source : sources) {
-                const auto name = sourceDisplayName(source, counts);
-                audioSources_.insert(source.name, name);
-            }
-            auto option = dsettings_->option(QStringLiteral("basic.recording.source"));
-            if (option && !option->value().toString().isEmpty()
-                && !audioSources_.contains(option->value().toString())) {
-                option->setValue(QString());
-                sync();
-                emit microphoneFallbackToSystem();
-            }
-            updateAudioSourceChoices();
+
+    bool success = false;
+    const auto sources = queryAudioSources(&success);
+    if (success && !audioRefreshAgain_) {
+        QMap<QString, int> counts;
+        for (const auto &source : sources) ++counts[source.description];
+        audioSources_.clear();
+        for (const auto &source : sources) {
+            audioSources_.insert(source.name, sourceDisplayName(source, counts));
         }
-        process->deleteLater();
-        audioRefreshRunning_ = false;
-        if (audioRefreshAgain_) {
-            audioRefreshAgain_ = false;
-            audioRefreshTimer_->start();
+        auto option = dsettings_->option(QStringLiteral("basic.recording.source"));
+        if (option && !option->value().toString().isEmpty()
+            && !audioSources_.contains(option->value().toString())) {
+            option->setValue(QString());
+            sync();
+            emit microphoneFallbackToSystem();
         }
-    };
-    const auto fallback = [process, timeout] {
-        process->setProperty("shortList", true);
-        process->start(QStringLiteral("pactl"), {QStringLiteral("list"), QStringLiteral("sources"), QStringLiteral("short")});
-        timeout->start(3000);
-    };
-    connect(process, &QProcess::finished, this, [process, timeout, finish, fallback](int code, QProcess::ExitStatus status) {
-        timeout->stop();
-        const bool shortList = process->property("shortList").toBool();
-        if ((status != QProcess::NormalExit || code != 0) && !shortList) fallback();
-        else finish(status == QProcess::NormalExit && code == 0, shortList);
-    });
-    connect(process, &QProcess::errorOccurred, this, [process, timeout, finish, fallback](QProcess::ProcessError error) {
-        if (error != QProcess::FailedToStart) return;
-        timeout->stop();
-        if (!process->property("shortList").toBool()) fallback();
-        else finish(false, true);
-    });
-    process->start(QStringLiteral("pactl"), {QStringLiteral("list"), QStringLiteral("sources")});
-    timeout->start(3000);
+        updateAudioSourceChoices();
+    }
+
+    audioRefreshRunning_ = false;
+    if (audioRefreshAgain_) {
+        audioRefreshAgain_ = false;
+        audioRefreshTimer_->start();
+    }
 }
 
 void EchoFlowSettings::updateAudioSourceChoices() {

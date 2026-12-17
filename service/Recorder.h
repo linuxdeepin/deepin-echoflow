@@ -22,6 +22,9 @@ std::vector<std::string> buildPipeWireRecordArgs(const PipeWireRecordConfig& cfg
                                                  const std::string& outputPath);
 std::vector<std::string> buildPipeWireLiveRecordArgs(const Config& cfg);
 
+enum class InputSourceStatus { Available, Unavailable, Unknown };
+InputSourceStatus queryInputSourceStatus(const std::string& configuredSource);
+
 class PipeWireRecorder : public IRecorder {
 public:
     explicit PipeWireRecorder(Config cfg);
@@ -29,6 +32,8 @@ public:
     void start() override;
     std::filesystem::path stop() override;
     void setAudioLevelCallback(std::function<void(const AudioLevelFrame&)> callback) override;
+    void setInputSource(const std::string& source) override;
+    void applyRuntimeSettings(const Config& config) override;
 
 private:
     void monitorLevels(std::filesystem::path path);

@@ -48,7 +48,15 @@ struct FakeRecorder : IRecorder {
 
     int starts_ = 0;
     int stops_ = 0;
+    Config runtimeConfig;
+    int runtimeConfigUpdates = 0;
     std::filesystem::path path = "/tmp/deepin-echoflow-test.wav";
+
+    void applyRuntimeSettings(const Config& config) override
+    {
+        runtimeConfig = config;
+        ++runtimeConfigUpdates;
+    }
 
     void start() override
     {
@@ -769,6 +777,7 @@ class TestVoiceSession : public QObject {
 private slots:
     void ctrlStartsRecording();
     void missingModelPromptsOnlyWhenRecordingIsRequested();
+    void runtimeSettingsApplyWithoutRestartAndQueueWhileBusy();
     void focusIsRelayedToUi();
     void typedIsRelayedWithoutDisturbingRecording();
     void blurIsRelayedBeforeCancellation();
@@ -904,6 +913,34 @@ void TestVoiceSession::missingModelPromptsOnlyWhenRecordingIsRequested()
     QCOMPARE(session.handleCommand("START"), std::string("RECORDING"));
     QCOMPARE(pipeline.starts(), 1);
     QCOMPARE(ui.messages(), (std::vector<std::string>{"RECORDING"}));
+    session.handleCommand("CANCEL");
+}
+
+void TestVoiceSession::runtimeSettingsApplyWithoutRestartAndQueueWhileBusy()
+{
+    Config config = Config::defaultConfig();
+    FakeRecorder recorder;
+    FakeAsr asr;
+    FakeCommitter committer;
+    FakeUi notifier;
+    VoiceSession session(config, recorder, asr, committer, notifier);
+
+    Config updated = config;
+    updated.pwRecord.source = "test.microphone";
+    updated.noiseSuppression = true;
+    updated.streamStepMs = 750;
+    updated.punctuationMode = PunctuationMode::NoTrailingPeriod;
+    QCOMPARE(session.applyRuntimeSettings(updated), std::string("OK"));
+    QCOMPARE(recorder.runtimeConfigUpdates, 1);
+    QCOMPARE(recorder.runtimeConfig.pwRecord.source, std::string("test.microphone"));
+    QCOMPARE(recorder.runtimeConfig.streamStepMs, 750);
+    QCOMPARE(recorder.starts(), 0);
+
+    QCOMPARE(session.handleCommand("START"), std::string("RECORDING"));
+    Config duringRecording = updated;
+    duringRecording.pwRecord.source = "test.next-microphone";
+    QCOMPARE(session.applyRuntimeSettings(duringRecording), std::string("BUSY"));
+    QCOMPARE(recorder.runtimeConfig.pwRecord.source, std::string("test.microphone"));
     session.handleCommand("CANCEL");
 }
 

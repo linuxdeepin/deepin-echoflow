@@ -487,6 +487,9 @@ with open(sys.argv[-1], 'wb', buffering=0) as stream:
     qputenv("PATH", directory.path().toLocal8Bit() + ':' + oldPath);
     Config config = Config::defaultConfig();
     config.recordingsDir = directory.path().toStdString();
+    // The fake pw-record treats this temporary directory as its synthetic
+    // source; skip the desktop DDE device-presence check in this test.
+    config.pwRecord.source = directory.path().toStdString();
     config.minRecordSeconds = 0;
     std::atomic<bool> sound{false};
     std::atomic<bool> silence{false};

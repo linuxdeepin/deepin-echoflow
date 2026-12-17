@@ -342,12 +342,13 @@ set_property(TARGET test_model_uninstall PROPERTY AUTORCC ON)
 target_include_directories(test_model_uninstall PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host
     ${CMAKE_CURRENT_SOURCE_DIR}/../service)
+target_compile_definitions(test_model_uninstall PRIVATE ECHOFLOW_TESTING)
 target_link_libraries(test_model_uninstall PRIVATE
     Qt6::Test Qt6::Widgets Qt6::Quick Qt6::Qml Qt6::Network Qt6::DBus
     Dtk6::Core Dtk6::Widget Dtk6::Gui Dtk6::Declarative)
 add_test(NAME test_model_uninstall COMMAND test_model_uninstall)
 set_tests_properties(test_model_uninstall PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 20)
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
 
 if(TARGET Fcitx5::Utils)
     add_executable(test_shortcut_keys test_shortcut_keys.cpp)

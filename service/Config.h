@@ -79,6 +79,7 @@ class ConfigFileSnapshot {
 public:
     explicit ConfigFileSnapshot(std::filesystem::path path);
     Config load() const;
+    Config loadCurrent() const;
     bool changed() const;
 
 private:

@@ -46,6 +46,8 @@ public:
     void setPartialTextCallback(std::function<void(const std::string&)> callback) override;
     void setAudioLevelCallback(std::function<void(const AudioLevelFrame&)> callback) override;
     void setConfirmedTextCallback(std::function<void(const std::string&)> callback) override;
+    void setInputSource(const std::string& source) override;
+    void applyRuntimeSettings(const Config& config) override;
 
     // PCM replay uses the same recognition worker without a capture process.
     void startReplay();

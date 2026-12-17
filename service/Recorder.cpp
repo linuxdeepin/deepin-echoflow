@@ -6,6 +6,16 @@
 #include "AudioLevelMeter.h"
 #include "log.h"
 
+#include <algorithm>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusArgument>
+#include <QElapsedTimer>
+#include <QDBusObjectPath>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QVariant>
 #include <cerrno>
 #include <csignal>
 #include <cstring>
@@ -24,6 +34,126 @@ namespace fs = std::filesystem;
 
 namespace {
 
+bool hasDdeAudioService(const QDBusConnection& bus, int timeoutMs)
+{
+    if (timeoutMs <= 0) return false;
+    auto message = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
+        QStringLiteral("org.freedesktop.DBus"), QStringLiteral("NameHasOwner"));
+    message << QStringLiteral("org.deepin.dde.Audio1");
+    const auto reply = bus.call(message, QDBus::Block, timeoutMs);
+    return reply.type() == QDBusMessage::ReplyMessage
+        && !reply.arguments().isEmpty() && reply.arguments().front().toBool();
+}
+
+QVariantMap getDdeProperties(const QDBusConnection& bus, const QString& path,
+                             const QString& interfaceName, int timeoutMs, bool* ok)
+{
+    *ok = false;
+    if (timeoutMs <= 0) return {};
+    auto message = QDBusMessage::createMethodCall(
+        QStringLiteral("org.deepin.dde.Audio1"), path,
+        QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("GetAll"));
+    message << interfaceName;
+    const auto reply = bus.call(message, QDBus::Block, timeoutMs);
+    *ok = reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty();
+    if (!*ok) return {};
+    QVariantMap properties;
+    const auto argument = reply.arguments().front().value<QDBusArgument>();
+    argument >> properties;
+    return properties;
+}
+
+InputSourceStatus queryInputSourceStatusImpl(const std::string& configuredSource)
+{
+    // A path is used by the live-capture tests to feed a fake pw-record. It is
+    // not a PipeWire source name, so leave those test/replay configurations
+    // outside the desktop device check.
+    std::error_code ec;
+    if (!configuredSource.empty() && std::filesystem::exists(configuredSource, ec)) {
+        return InputSourceStatus::Unknown;
+    }
+
+    constexpr int kDbusTimeoutMs = 1000;
+    QElapsedTimer deadline;
+    deadline.start();
+    const auto remainingMs = [&deadline] {
+        return std::max(0, kDbusTimeoutMs - static_cast<int>(deadline.elapsed()));
+    };
+    const auto bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || remainingMs() == 0 || !hasDdeAudioService(bus, remainingMs())) {
+        return InputSourceStatus::Unknown;
+    }
+
+    const QString rootPath = QStringLiteral("/org/deepin/dde/Audio1");
+    bool rootPropertiesOk = false;
+    const auto audio = getDdeProperties(bus, rootPath, QStringLiteral("org.deepin.dde.Audio1"),
+                                        remainingMs(), &rootPropertiesOk);
+    const QString cardsJson = audio.value(QStringLiteral("CardsWithoutUnavailable")).toString();
+    const QVariant sourcesValue = audio.value(QStringLiteral("Sources"));
+    if (!rootPropertiesOk || remainingMs() == 0 || cardsJson.isEmpty() || !sourcesValue.isValid()) {
+        return InputSourceStatus::Unknown;
+    }
+    const auto cardsDocument = QJsonDocument::fromJson(cardsJson.toUtf8());
+    if (!cardsDocument.isArray()) return InputSourceStatus::Unknown;
+
+    std::vector<uint> inputCardIds;
+    for (const auto& cardValue : cardsDocument.array()) {
+        const auto card = cardValue.toObject();
+        bool hasEnabledInput = false;
+        for (const auto& portValue : card.value(QStringLiteral("Ports")).toArray()) {
+            const auto port = portValue.toObject();
+            if (port.value(QStringLiteral("Direction")).toInt() == 2
+                && port.value(QStringLiteral("Enabled")).toBool()) {
+                hasEnabledInput = true;
+                break;
+            }
+        }
+        if (hasEnabledInput) {
+            inputCardIds.push_back(card.value(QStringLiteral("Id")).toVariant().toUInt());
+        }
+    }
+
+    QList<QDBusObjectPath> sourcePaths;
+    if (sourcesValue.canConvert<QList<QDBusObjectPath>>()) {
+        sourcePaths = sourcesValue.value<QList<QDBusObjectPath>>();
+    } else if (sourcesValue.canConvert<QDBusArgument>()) {
+        const auto argument = sourcesValue.value<QDBusArgument>();
+        argument >> sourcePaths;
+    } else {
+        for (const auto& value : sourcesValue.toList()) {
+            if (value.canConvert<QDBusObjectPath>()) {
+                sourcePaths.push_back(value.value<QDBusObjectPath>());
+            }
+        }
+    }
+
+    bool configuredSourceAvailable = false;
+    bool anyInputAvailable = false;
+    for (const auto& sourcePath : sourcePaths) {
+        if (remainingMs() == 0) return InputSourceStatus::Unknown;
+        bool sourcePropertiesOk = false;
+        const auto source = getDdeProperties(bus, sourcePath.path(),
+            QStringLiteral("org.deepin.dde.Audio1.Source"), remainingMs(), &sourcePropertiesOk);
+        if (!sourcePropertiesOk) return InputSourceStatus::Unknown;
+        if (source.isEmpty()) continue;
+        const uint cardId = source.value(QStringLiteral("Card")).toUInt();
+        if (std::find(inputCardIds.begin(), inputCardIds.end(), cardId) == inputCardIds.end()) {
+            continue;  // excludes virtual and monitor sources with no input card
+        }
+        anyInputAvailable = true;
+        if (!configuredSource.empty()
+            && source.value(QStringLiteral("Name")).toString().toStdString() == configuredSource) {
+            configuredSourceAvailable = true;
+        }
+    }
+
+    if (!configuredSource.empty() && configuredSourceAvailable) {
+        return InputSourceStatus::Available;
+    }
+    return anyInputAvailable ? InputSourceStatus::Available : InputSourceStatus::Unavailable;
+}
+
 std::string timestamp()
 {
     std::time_t now = std::time(nullptr);
@@ -35,6 +165,11 @@ std::string timestamp()
 }
 
 }  // namespace
+
+InputSourceStatus queryInputSourceStatus(const std::string& configuredSource)
+{
+    return queryInputSourceStatusImpl(configuredSource);
+}
 
 std::vector<std::string> buildPipeWireRecordArgs(const PipeWireRecordConfig& cfg,
                                                  const std::string& outputPath)
@@ -73,6 +208,20 @@ PipeWireRecorder::PipeWireRecorder(Config cfg)
 PipeWireRecorder::~PipeWireRecorder()
 {
     stop();
+}
+
+void PipeWireRecorder::setInputSource(const std::string& source)
+{
+    std::lock_guard<std::mutex> lock(levelMutex_);
+    cfg_.pwRecord.source = source;
+}
+
+void PipeWireRecorder::applyRuntimeSettings(const Config& config)
+{
+    std::lock_guard<std::mutex> lock(levelMutex_);
+    cfg_.pwRecord = config.pwRecord;
+    cfg_.recordingsDir = config.recordingsDir;
+    cfg_.minRecordSeconds = config.minRecordSeconds;
 }
 
 void PipeWireRecorder::setAudioLevelCallback(std::function<void(const AudioLevelFrame&)> callback)
@@ -118,6 +267,9 @@ void PipeWireRecorder::monitorLevels(std::filesystem::path path)
 
 void PipeWireRecorder::start()
 {
+    if (queryInputSourceStatus(cfg_.pwRecord.source) == InputSourceStatus::Unavailable) {
+        throw std::runtime_error("no audio input detected");
+    }
     if (child_ != -1) {
         return;
     }
