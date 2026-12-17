@@ -27,6 +27,7 @@ public:
 
     QQuickWindow *window() const { return window_; }
     void show();
+    void setCurrentPage(int page);
     void raise();
     void activateWindow();
     void applyShortcutCapture(const QString &key, const QString &token, const QString &shortcutId);
