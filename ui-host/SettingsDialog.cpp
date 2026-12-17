@@ -77,6 +77,10 @@ void SettingsDialog::show() {
     window_->show();
 }
 
+void SettingsDialog::setCurrentPage(int page) {
+    if (window_) window_->setProperty("currentPage", page);
+}
+
 void SettingsDialog::raise() {
     if (window_) window_->raise();
 }

@@ -579,7 +579,7 @@ int main(int argc, char **argv) {
                      [&settingsDialog](const QString &key, const QString &token, const QString &shortcutId) {
         if (settingsDialog) settingsDialog->applyShortcutCapture(key, token, shortcutId);
     });
-    auto openSettings = [&]() {
+    auto openSettings = [&](int page) {
         if (!settingsDialog) {
             auto *settings = echoflow::EchoFlowSettings::instance()->dsettings();
             settingsChanged = false;
@@ -622,6 +622,7 @@ int main(int argc, char **argv) {
             });
         }
         echoflow::EchoFlowSettings::instance()->refreshModelNameItems();
+        settingsDialog->setCurrentPage(page);
         settingsDialog->show();
         settingsDialog->raise();
         settingsDialog->activateWindow();
@@ -676,7 +677,7 @@ int main(int argc, char **argv) {
 
     activationHandler = [&] {
         if (onboardingState.isComplete()) {
-            openSettings();
+            openSettings(0);
         } else {
             showOnboarding(false);
         }
@@ -689,9 +690,9 @@ int main(int argc, char **argv) {
     });
     QObject::connect(guideAction, &QAction::triggered, &app,
                      [&] { showOnboarding(true); });
-    QObject::connect(settingsAction, &QAction::triggered, openSettings);
+    QObject::connect(settingsAction, &QAction::triggered, &app, [&] { openSettings(0); });
     QObject::connect(&smartPolishPrompt, &SmartPolishPromptController::settingsRequested,
-                     &app, openSettings);
+                     &app, [&] { openSettings(1); });
     QObject::connect(&smartPolishPrompt, &SmartPolishPromptController::settingsChanged,
                      &app, [controlPath] { sendControlCommand(controlPath, "RELOAD_SETTINGS"); });
     auto maybeShowSmartPolishPrompt = [&] {
