@@ -31,7 +31,6 @@ Item {
     Connections {
         target: setupController
         function onViewStateChanged() {
-            if (root.page === 1) root.ensureDownloadedModelSelection()
             if (root.page === 3 && setupController.complete)
                 Qt.callLater(root.activateTryInput)
         }
@@ -117,8 +116,6 @@ Item {
             onboardingView.modelSelectionChanged(modelId)
     }
     function startModelDownload(modelId) {
-        if (!setupController.setSelectedModelId(modelId)) return false
-        onboardingView.modelSelectionChanged(modelId)
         return setupController.beginModelDownload(modelId)
     }
     function selectShortcut(shortcutId) {
@@ -463,7 +460,7 @@ Item {
                                 id: modelActionMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                enabled: modelCard.modelData.downloading
+                                enabled: (modelCard.modelData.downloading && !setupController.started)
                                          || (!setupController.started && !setupController.running
                                              && (modelCard.modelData.downloaded
                                                  ? !modelCard.selectedDownloaded
@@ -471,7 +468,7 @@ Item {
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: {
                                     if (modelCard.modelData.downloading) {
-                                        setupController.cancelModelDownload()
+                                        setupController.cancelModelDownload(modelCard.modelData.id)
                                     } else if (modelCard.modelData.downloaded) {
                                         root.selectModel(modelCard.modelData.id)
                                     } else {

@@ -73,6 +73,12 @@ OnboardingSetupController::OnboardingSetupController(ModelSetupSource *model,
         }
         checkForCompletion();
     });
+    connect(model_, &ModelSetupSource::downloadStateChanged, this,
+            [this](const QString &) {
+        emit viewStateChanged();
+    });
+    connect(model_, &ModelSetupSource::downloadFinished, this,
+            &OnboardingSetupController::handleDownloadFinished);
     connect(runner_, &SetupCommandRunner::finished, this,
             &OnboardingSetupController::handleCommandFinished);
 
@@ -142,14 +148,14 @@ bool OnboardingSetupController::beginModelDownload(const QString &modelId)
     if (started_ || itemState(SetupItem::Model) == SetupItemState::Running) {
         return false;
     }
-    if (!model_->setSelectedModelId(modelId)) return false;
-    if (model_->modelPresent()) {
+    if (model_->modelPresentFor(modelId)) {
         setItemState(SetupItem::Model, SetupItemState::Succeeded);
         emit viewStateChanged();
         return true;
     }
     serviceStartAfterModel_ = false;
     setItemState(SetupItem::Model, SetupItemState::Running);
+    downloadingModelId_ = modelId;
     if (!model_->startDownloadFor(modelId)) {
         setItemState(SetupItem::Model, SetupItemState::Failed,
                      QStringLiteral("Unknown speech model"));
@@ -159,11 +165,13 @@ bool OnboardingSetupController::beginModelDownload(const QString &modelId)
     return true;
 }
 
-void OnboardingSetupController::cancelModelDownload()
+void OnboardingSetupController::cancelModelDownload(const QString &modelId)
 {
     if (itemState(SetupItem::Model) != SetupItemState::Running || started_) return;
-    model_->cancelDownload();
-    setItemState(SetupItem::Model, SetupItemState::Pending);
+    model_->cancelDownloadFor(modelId);
+    if (modelId == downloadingModelId_) {
+        setItemState(SetupItem::Model, SetupItemState::Pending);
+    }
     emit viewStateChanged();
 }
 
@@ -487,4 +495,27 @@ bool OnboardingSetupController::allItemsSucceeded() const
         if (itemStates_[i] != SetupItemState::Succeeded) return false;
     }
     return true;
+}
+
+bool OnboardingSetupController::hasDownloadedSelectedModel() const
+{
+    const auto choices = model_->modelChoices();
+    for (const auto &item : choices) {
+        const auto map = item.toMap();
+        if (map.value(QStringLiteral("downloaded")).toBool()
+            && map.value(QStringLiteral("selected")).toBool())
+            return true;
+    }
+    return false;
+}
+
+void OnboardingSetupController::handleDownloadFinished(const QString &modelId,
+                                                        bool ok)
+{
+    if (!ok) return;
+    if (hasDownloadedSelectedModel()) return;
+    if (model_->setSelectedModelId(modelId)) {
+        emit modelAutoSelected(modelId);
+        emit viewStateChanged();
+    }
 }

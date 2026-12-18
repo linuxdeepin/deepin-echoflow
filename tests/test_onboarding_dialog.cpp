@@ -21,12 +21,18 @@ public:
     bool running = false;
     int starts = 0;
     QString selectedId = QStringLiteral("qwen3-asr-0.6b");
+    QString canceledId;
     QStringList downloadedIds;
     bool showDownloadedChoice = true;
 
     bool modelPresent() const override { return present; }
     bool downloadRunning() const override { return running; }
     void startDownload() override { ++starts; running = true; }
+    void cancelDownloadFor(const QString &id) override
+    {
+        canceledId = id;
+        running = false;
+    }
     QString selectedModelId() const override { return selectedId; }
     bool setSelectedModelId(const QString &id) override
     {
@@ -311,7 +317,7 @@ void TestOnboardingDialog::modelDownloadCanStartAndCancel()
     QVERIFY(controller.beginModelDownload(QStringLiteral("qwen3-asr-0.6b")));
     QCOMPARE(model.starts, 1);
     QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
-    controller.cancelModelDownload();
+    controller.cancelModelDownload(QStringLiteral("qwen3-asr-0.6b"));
     QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Pending);
     QVERIFY(!controller.isComplete());
 }
@@ -329,10 +335,10 @@ void TestOnboardingDialog::modelCardStartsTheSelectedDownload()
     QSignalSpy selectionSpy(&view, &OnboardingDialog::modelSelectionChanged);
     QVERIFY(QMetaObject::invokeMethod(view.rootObject(), "startModelDownload",
                                       Q_ARG(QVariant, QVariant(QStringLiteral("qwen3-asr-1.7b")))));
-    QCOMPARE(model.selectedId, QStringLiteral("qwen3-asr-1.7b"));
+    QCOMPARE(model.selectedId, QStringLiteral("qwen3-asr-0.6b"));
     QCOMPARE(model.starts, 1);
     QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
-    QCOMPARE(selectionSpy.count(), 1);
+    QCOMPARE(selectionSpy.count(), 0);
 }
 
 void TestOnboardingDialog::modelPageCannotAdvanceWithoutDownloadedModel()
