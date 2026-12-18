@@ -105,7 +105,6 @@ bool ModelSetupAdapter::setSelectedModelId(const QString &modelId)
         return true;
     }
     modelId_ = modelId;
-    activeDownloadId_ = modelId;
     return true;
 }
 
@@ -146,10 +145,22 @@ bool ModelSetupAdapter::modelPresent() const
     return echoflow::isModelPresent(std::filesystem::path(dir.toStdString()), entry);
 }
 
+bool ModelSetupAdapter::modelPresentFor(const QString &modelId) const
+{
+    if (!echoflow::findModel(modelId.toStdString())) return false;
+    const auto &entry = modelForId(modelId);
+    const QString dir = QDir(configDir_).filePath(modelId);
+    return echoflow::isModelPresent(std::filesystem::path(dir.toStdString()), entry);
+}
+
 bool ModelSetupAdapter::downloadRunning() const
 {
-    return snapshotProvider_(modelId_).state ==
-           echoflow::DownloadState::Downloading;
+    for (const auto &entry : echoflow::modelCatalog()) {
+        const QString id = QString::fromStdString(entry.id);
+        if (snapshotProvider_(id).state == echoflow::DownloadState::Downloading)
+            return true;
+    }
+    return false;
 }
 
 void ModelSetupAdapter::startDownload()
@@ -177,6 +188,13 @@ void ModelSetupAdapter::cancelDownload()
     }
 }
 
+void ModelSetupAdapter::cancelDownloadFor(const QString &id)
+{
+    if (coordinator_ && !id.isEmpty()) {
+        coordinator_->cancel(id);
+    }
+}
+
 void ModelSetupAdapter::observeCoordinator(
     echoflow::ModelDownloadCoordinator *coordinator)
 {
@@ -199,22 +217,25 @@ void ModelSetupAdapter::observeCoordinator(
 void ModelSetupAdapter::handleProgress(const QString &id, qint64 done,
                                        qint64 total, const QString &file)
 {
+    Q_UNUSED(id)
     Q_UNUSED(file)
-    if (id == activeDownloadId_) {
-        emit progress(done, total);
-    }
+    emit progress(done, total);
 }
 
 void ModelSetupAdapter::handleStateChanged(const QString &id,
                                            echoflow::DownloadState state,
                                            const QString &error)
 {
-    if (id != activeDownloadId_) {
-        return;
-    }
+    emit downloadStateChanged(id);
     if (state == echoflow::DownloadState::Succeeded) {
-        emit finished(true, {});
+        emit downloadFinished(id, true);
+        if (id == activeDownloadId_) {
+            emit finished(true, {});
+        }
     } else if (state == echoflow::DownloadState::Failed) {
-        emit finished(false, error);
+        emit downloadFinished(id, false);
+        if (id == activeDownloadId_) {
+            emit finished(false, error);
+        }
     }
 }

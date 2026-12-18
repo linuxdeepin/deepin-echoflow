@@ -34,6 +34,7 @@ public:
                       QObject *parent = nullptr);
 
     bool modelPresent() const override;
+    bool modelPresentFor(const QString &modelId) const override;
     bool downloadRunning() const override;
     void startDownload() override;
     QString selectedModelId() const override;
@@ -41,6 +42,7 @@ public:
     QVariantList modelChoices() const override;
     bool startDownloadFor(const QString &modelId) override;
     void cancelDownload() override;
+    void cancelDownloadFor(const QString &id) override;
 
     void observeCoordinator(echoflow::ModelDownloadCoordinator *coordinator);
 

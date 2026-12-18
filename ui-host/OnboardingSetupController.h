@@ -22,6 +22,7 @@ public:
     using QObject::QObject;
 
     virtual bool modelPresent() const = 0;
+    virtual bool modelPresentFor(const QString &modelId) const { Q_UNUSED(modelId); return modelPresent(); }
     virtual bool downloadRunning() const = 0;
     virtual void startDownload() = 0;
     virtual QString selectedModelId() const { return QStringLiteral("qwen3-asr-0.6b"); }
@@ -29,10 +30,13 @@ public:
     virtual QVariantList modelChoices() const { return {}; }
     virtual bool startDownloadFor(const QString &) { startDownload(); return true; }
     virtual void cancelDownload() {}
+    virtual void cancelDownloadFor(const QString &id) { Q_UNUSED(id) cancelDownload(); }
 
 signals:
     void progress(qint64 done, qint64 total);
     void finished(bool ok, const QString &error);
+    void downloadFinished(const QString &modelId, bool ok);
+    void downloadStateChanged(const QString &modelId);
 };
 
 class OnboardingSetupController final : public QObject {
@@ -77,7 +81,7 @@ public:
     QString fcitxError() const;
     Q_INVOKABLE bool setSelectedModelId(const QString &modelId);
     Q_INVOKABLE bool beginModelDownload(const QString &modelId);
-    Q_INVOKABLE void cancelModelDownload();
+    Q_INVOKABLE void cancelModelDownload(const QString &modelId);
 
 public slots:
     void start();
@@ -94,6 +98,7 @@ signals:
     void readyToOpenSettings();
     void setupFailed(const QString &error);
     void viewStateChanged();
+    void modelAutoSelected(const QString &modelId);
 
 private:
     static std::size_t indexOf(SetupItem item);
@@ -107,6 +112,8 @@ private:
                                const QString &error);
     void checkForCompletion();
     bool allItemsSucceeded() const;
+    bool hasDownloadedSelectedModel() const;
+    void handleDownloadFinished(const QString &modelId, bool ok);
 
     ModelSetupSource *model_;
     SetupCommandRunner *runner_;
@@ -123,6 +130,7 @@ private:
     bool serviceReloadRequested_ = false;
     int initialProbesRemaining_ = 0;
     QString aggregateError_;
+    QString downloadingModelId_;
 };
 
 Q_DECLARE_METATYPE(SetupItem)
