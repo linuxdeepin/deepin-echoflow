@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="24px" height="24px" viewBox="0 0 24 24" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>apps/24/deepin-echoflow</title>
+    <defs>
+        <filter x="-7.5%" y="-7.5%" width="115.0%" height="115.0%" filterUnits="objectBoundingBox" id="filter-1">
+            <feOffset dx="0" dy="0" in="SourceAlpha" result="shadowOffsetOuter1"></feOffset>
+            <feGaussianBlur stdDeviation="0.5" in="shadowOffsetOuter1" result="shadowBlurOuter1"></feGaussianBlur>
+            <feColorMatrix values="0 0 0 0 0   0 0 0 0 0   0 0 0 0 0  0 0 0 0.15 0" type="matrix" in="shadowBlurOuter1" result="shadowMatrixOuter1"></feColorMatrix>
+            <feMerge>
+                <feMergeNode in="shadowMatrixOuter1"></feMergeNode>
+                <feMergeNode in="SourceGraphic"></feMergeNode>
+            </feMerge>
+        </filter>
+        <linearGradient x1="50%" y1="0%" x2="50%" y2="98.1385523%" id="linearGradient-2">
+            <stop stop-color="#FFFFFF" offset="0%"></stop>
+            <stop stop-color="#EDEDED" offset="100%"></stop>
+        </linearGradient>
+        <path d="M4.23076923,0 L15.7692308,0 C18.1058201,0 20,1.8941799 20,4.23076923 L20,15.7692308 C20,18.1058201 18.1058201,20 15.7692308,20 L4.23076923,20 C1.8941799,20 0,18.1058201 0,15.7692308 L0,4.23076923 C0,1.8941799 1.8941799,0 4.23076923,0 Z" id="path-3"></path>
+        <filter x="-2.5%" y="-2.5%" width="105.0%" height="105.0%" filterUnits="objectBoundingBox" id="filter-4">
+            <feOffset dx="0" dy="-1" in="SourceAlpha" result="shadowOffsetInner1"></feOffset>
+            <feComposite in="shadowOffsetInner1" in2="SourceAlpha" operator="arithmetic" k2="-1" k3="1" result="shadowInnerInner1"></feComposite>
+            <feColorMatrix values="0 0 0 0 0   0 0 0 0 0   0 0 0 0 0  0 0 0 0.101016171 0" type="matrix" in="shadowInnerInner1"></feColorMatrix>
+        </filter>
+        <linearGradient x1="50%" y1="125.393642%" x2="50%" y2="6.16297582e-31%" id="linearGradient-5">
+            <stop stop-color="#292F3D" offset="0%"></stop>
+            <stop stop-color="#073E69" offset="100%"></stop>
+        </linearGradient>
+        <linearGradient x1="17.6562978%" y1="109.40338%" x2="69.5001465%" y2="7.44270869%" id="linearGradient-6">
+            <stop stop-color="#0079FF" offset="0%"></stop>
+            <stop stop-color="#F636BA" offset="100%"></stop>
+        </linearGradient>
+        <linearGradient x1="35.1040289%" y1="76.9443594%" x2="19.784199%" y2="124.836031%" id="linearGradient-7">
+            <stop stop-color="#09F7FE" stop-opacity="0" offset="0%"></stop>
+            <stop stop-color="#00FFEC" stop-opacity="0.184848599" offset="100%"></stop>
+        </linearGradient>
+        <linearGradient x1="77.9495577%" y1="0%" x2="58.6841975%" y2="44.4317658%" id="linearGradient-8">
+            <stop stop-color="#FF3B8A" offset="0%"></stop>
+            <stop stop-color="#FF3D98" stop-opacity="0" offset="100%"></stop>
+        </linearGradient>
+        <path d="M10,3 C12.209139,3 14,4.790861 14,7 L14,10 C14,12.209139 12.209139,14 10,14 C7.790861,14 6,12.209139 6,10 L6,7 C6,4.790861 7.790861,3 10,3 Z" id="path-9"></path>
+        <linearGradient x1="100%" y1="30.8031353%" x2="34.8170445%" y2="20.7550441%" id="linearGradient-10">
+            <stop stop-color="#4766FF" offset="0%"></stop>
+            <stop stop-color="#FB37FF" offset="100%"></stop>
+        </linearGradient>
+        <linearGradient x1="12.5713924%" y1="57.4571679%" x2="46.3298108%" y2="12.8431913%" id="linearGradient-11">
+            <stop stop-color="#FF025A" offset="0%"></stop>
+            <stop stop-color="#FF8BF4" stop-opacity="0" offset="100%"></stop>
+        </linearGradient>
+        <linearGradient x1="58.2997492%" y1="43.4375873%" x2="26.1668758%" y2="100%" id="linearGradient-12">
+            <stop stop-color="#FF4FD7" stop-opacity="0" offset="0%"></stop>
+            <stop stop-color="#FF56E9" offset="100%"></stop>
+        </linearGradient>
+        <path d="M17.06715,3.47759737 L17.0691167,3.51459721 L17.0643502,3.63563632 C16.6585381,3.65579302 16.2735698,3.73121093 16.0307488,3.99781765 C15.8213493,4.22772908 15.7326562,4.62598588 15.6957379,5.02194881 L15.5546936,5.02902029 C15.5452657,5.02902029 15.5358579,5.02893413 15.5264709,5.02876258 C15.4815981,4.59255753 15.3613921,4.18442116 15.0534747,3.93359431 C14.8179342,3.741725 14.4254399,3.67080413 14.0447372,3.64486752 L14.0402705,3.51459721 C14.0402705,3.50617941 14.0403392,3.49777765 14.0404761,3.48939246 C14.4498433,3.44912876 14.8527604,3.34296631 15.1089436,3.09178167 C15.3741973,2.83170346 15.4865134,2.4203729 15.5300301,2.00057462 L15.5546936,2.00017413 C15.6021925,2.00017413 15.6491806,2.00236086 15.6955628,2.00663913 C15.7391887,2.42353128 15.8510804,2.83312746 16.113585,3.09178167 C16.3457753,3.32056619 16.6983074,3.42876733 17.06715,3.47759737 Z" id="path-13"></path>
+        <path d="M12.5611377,5.20637667 L12.5630459,5.22529086 L12.5605283,5.28785005 C12.3535159,5.29720247 12.1586487,5.3356571 12.0356209,5.47073617 C11.9327494,5.58368458 11.8872314,5.77662213 11.8673888,5.97113024 L11.7938151,5.97642616 C11.7880832,5.97642616 11.782366,5.97636676 11.776664,5.97624852 C11.7531013,5.76098406 11.6911382,5.56185974 11.5392277,5.43811479 C11.419835,5.34085851 11.2210485,5.30478303 11.0280506,5.29154178 L11.0245843,5.22529086 C11.0245843,5.22052509 11.0246277,5.21576944 11.024714,5.21102429 C11.2323579,5.19210641 11.4371939,5.13819536 11.5674024,5.01052741 C11.7021131,4.8784451 11.7591658,4.66956049 11.7812771,4.45636472 L11.7938151,4.45606009 L11.8655213,4.4608993 C11.8878772,4.67237763 11.9447708,4.87955156 12.0776965,5.01052741 C12.1954436,5.12654741 12.3741191,5.18151674 12.5611377,5.20637667 Z" id="path-14"></path>
+        <filter x="-130.0%" y="-65.8%" width="360.0%" height="363.1%" filterUnits="objectBoundingBox" id="filter-15">
+            <feOffset dx="0" dy="1" in="SourceAlpha" result="shadowOffsetOuter1"></feOffset>
+            <feGaussianBlur stdDeviation="0.5" in="shadowOffsetOuter1" result="shadowBlurOuter1"></feGaussianBlur>
+            <feColorMatrix values="0 0 0 0 0.194290264   0 0 0 0 0.0727284469   0 0 0 0 0.16535966  0 0 0 0.190424566 0" type="matrix" in="shadowBlurOuter1"></feColorMatrix>
+        </filter>
+    </defs>
+    <g id="apps/24/deepin-echoflow" stroke="none" fill="none" fill-rule="evenodd" stroke-width="1">
+        <g id="deepin-echoflow" filter="url(#filter-1)" transform="translate(2, 2)">
+            <g id="矩形">
+                <use fill="url(#linearGradient-2)" fill-rule="evenodd" xlink:href="#path-3"></use>
+                <use fill="black" fill-opacity="1" filter="url(#filter-4)" xlink:href="#path-3"></use>
+            </g>
+            <path d="M6,9 L6,10.0961538 C6,11.901168 7.71748447,13.6843482 9.52020305,13.9625326 C9.56850249,13.9484341 9.62007426,13.9423077 9.67307692,13.9423077 L10.3269231,13.9423077 C10.37957,13.9423077 10.4308052,13.9483522 10.4799725,13.959785 C12.2818804,13.6850076 14,11.9015017 14,10.0961538 L14,9 L14.8076923,9 C14.9139009,9 15,9.08609909 15,9.19230769 L15,10.0961538 C15,12.3599903 13.1850377,14.3964725 10.9996497,14.887699 L10.9994615,16.0361538 L13.7139499,16.3901275 C13.8775742,16.4114183 14,16.5508061 14,16.7158098 C14,16.8751227 13.8708514,17.0042714 13.7115385,17.0042714 L6.28846154,17.0042714 C6.12914863,17.0042714 6,16.8751227 6,16.7158098 C6,16.5508061 6.1224258,16.4114183 6.28605012,16.3901275 L8.99946154,16.0361538 L9.0003503,14.887699 C6.8149623,14.3964725 5,12.3599903 5,10.0961538 L5,9.19230769 C5,9.08609909 5.08609909,9 5.19230769,9 L6,9 Z" id="形状结合" fill="url(#linearGradient-5)" fill-rule="nonzero"></path>
+            <g id="矩形" fill-rule="nonzero">
+                <use fill="url(#linearGradient-6)" xlink:href="#path-9"></use>
+                <use fill="url(#linearGradient-7)" xlink:href="#path-9"></use>
+                <use fill="url(#linearGradient-8)" xlink:href="#path-9"></use>
+            </g>
+            <path d="M8.13461538,7 L11.8792322,7 C11.9535782,7 12.0138476,7.06026936 12.0138476,7.13461538 L12.0138476,7.86538462 C12.0138476,7.93973064 11.9535782,8 11.8792322,8 L8.13461538,8 C8.06026936,8 8,7.93973064 8,7.86538462 L8,7.13461538 C8,7.06026936 8.06026936,7 8.13461538,7 Z M8.13461538,9 L10.8653846,9 C10.9397306,9 11,9.06026936 11,9.13461538 L11,9.86538462 C11,9.93973064 10.9397306,10 10.8653846,10 L8.13461538,10 C8.06026936,10 8,9.93973064 8,9.86538462 L8,9.13461538 C8,9.06026936 8.06026936,9 8.13461538,9 Z" id="形状结合" fill="#EFECFF"></path>
+            <path d="M11.1,9.13461538 L11.1,9.86538462 C11.1,9.99495911 10.9949591,10.1 10.8653846,10.1 L8.13461538,10.1 C8.00504089,10.1 7.9,9.99495911 7.9,9.86538462 L7.9,9.13461538 C7.9,9.00504089 8.00504089,8.9 8.13461538,8.9 L10.8653846,8.9 C10.9949591,8.9 11.1,9.00504089 11.1,9.13461538 Z M8.13461538,9 C8.06026936,9 8,9.06026936 8,9.13461538 L8,9.86538462 C8,9.93973064 8.06026936,10 8.13461538,10 L10.8653846,10 C10.9397306,10 11,9.93973064 11,9.86538462 L11,9.13461538 C11,9.06026936 10.9397306,9 10.8653846,9 L8.13461538,9 Z M12.1138476,7.13461538 L12.1138476,7.86538462 C12.1138476,7.99495911 12.0088067,8.1 11.8792322,8.1 L8.13461538,8.1 C8.00504089,8.1 7.9,7.99495911 7.9,7.86538462 L7.9,7.13461538 C7.9,7.00504089 8.00504089,6.9 8.13461538,6.9 L11.8792322,6.9 C12.0088067,6.9 12.1138476,7.00504089 12.1138476,7.13461538 Z M8.13461538,7 C8.06026936,7 8,7.06026936 8,7.13461538 L8,7.86538462 C8,7.93973064 8.06026936,8 8.13461538,8 L11.8792322,8 C11.9535782,8 12.0138476,7.93973064 12.0138476,7.86538462 L12.0138476,7.13461538 C12.0138476,7.06026936 11.9535782,7 11.8792322,7 L8.13461538,7 Z" id="形状结合" fill-opacity="0.04" fill="#000000" fill-rule="nonzero"></path>
+            <g id="形状结合" opacity="0.876331148" fill-rule="nonzero">
+                <use fill="url(#linearGradient-10)" xlink:href="#path-13"></use>
+                <use fill="url(#linearGradient-11)" xlink:href="#path-13"></use>
+                <use fill="url(#linearGradient-12)" xlink:href="#path-13"></use>
+            </g>
+            <g id="形状结合">
+                <use fill="black" fill-opacity="1" filter="url(#filter-15)" xlink:href="#path-14"></use>
+                <use fill="#FFFFFF" fill-rule="evenodd" xlink:href="#path-14"></use>
+            </g>
+        </g>
+    </g>
+</svg>

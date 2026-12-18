@@ -157,8 +157,11 @@ foreach(translation_file IN LISTS ECHOFLOW_TRANSLATION_QM_FILES)
 endforeach()
 
 install(TARGETS deepin-echoflow-ui RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/icons/deepin-echoflow.svg"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
+set(ECHOFLOW_ICON_SIZES 16 24 32 48 64 96 128 256 512)
+foreach(icon_size IN LISTS ECHOFLOW_ICON_SIZES)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/icons/sizes/${icon_size}x${icon_size}/deepin-echoflow.svg"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${icon_size}x${icon_size}/apps")
+endforeach()
 
 set(ECHOFLOW_DCONFIG_APPID org.deepin.echoflow)
 set(ECHOFLOW_DCONFIG_META

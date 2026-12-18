@@ -214,8 +214,6 @@ install(FILES "${CMAKE_BINARY_DIR}/deepin-echoflow-autostart.desktop"
     DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/xdg/autostart")
 install(FILES "${CMAKE_BINARY_DIR}/deepin-echoflow.desktop"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
-install(FILES "${CMAKE_SOURCE_DIR}/ui-host/icons/deepin-echoflow.svg"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
 install(PROGRAMS
     "${CMAKE_SOURCE_DIR}/scripts/deepin-echoflow-session-start"
     "${CMAKE_SOURCE_DIR}/scripts/deepin-echoflow-session-stop"

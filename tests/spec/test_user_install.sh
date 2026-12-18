@@ -196,12 +196,14 @@ UNINSTALL_PREFIX="$UNINSTALL_HOME/prefix with spaces"
 mkdir -p \
   "$UNINSTALL_PREFIX/share/applications" \
   "$UNINSTALL_PREFIX/share/icons/hicolor/scalable/apps" \
+  "$UNINSTALL_PREFIX/share/icons/hicolor/48x48/apps" \
   "$UNINSTALL_HOME/state" \
   "$UNINSTALL_HOME/.config/deepin/deepin-echoflow" \
   "$UNINSTALL_HOME/.config/deepin-echoflow" \
   "$UNINSTALL_HOME/.config/autostart"
 : > "$UNINSTALL_PREFIX/share/applications/deepin-echoflow.desktop"
 : > "$UNINSTALL_PREFIX/share/icons/hicolor/scalable/apps/deepin-echoflow.svg"
+: > "$UNINSTALL_PREFIX/share/icons/hicolor/48x48/apps/deepin-echoflow.svg"
 : > "$UNINSTALL_HOME/state/preserved"
 : > "$UNINSTALL_HOME/.config/deepin/deepin-echoflow/preserved"
 : > "$UNINSTALL_HOME/.config/deepin-echoflow/preserved"
@@ -214,7 +216,8 @@ SYSTEMD_USER_DIR="$UNINSTALL_HOME/systemd" \
 PATH="$FAKE_BIN:/usr/bin:/bin" \
   bash "$ROOT/uninstall-user.sh" > "$TEST_ROOT/uninstall.out"
 [[ ! -e "$UNINSTALL_PREFIX/share/applications/deepin-echoflow.desktop" ]] || fail "desktop entry not removed"
-[[ ! -e "$UNINSTALL_PREFIX/share/icons/hicolor/scalable/apps/deepin-echoflow.svg" ]] || fail "icon not removed"
+[[ ! -e "$UNINSTALL_PREFIX/share/icons/hicolor/scalable/apps/deepin-echoflow.svg" ]] || fail "legacy scalable icon not removed"
+[[ ! -e "$UNINSTALL_PREFIX/share/icons/hicolor/48x48/apps/deepin-echoflow.svg" ]] || fail "size-specific icon not removed"
 [[ -e "$UNINSTALL_HOME/state/preserved" ]] || fail "state was removed"
 [[ -e "$UNINSTALL_HOME/.config/deepin/deepin-echoflow/preserved" ]] || fail "config was removed"
 [[ -e "$UNINSTALL_HOME/.config/deepin-echoflow/preserved" ]] || fail "legacy config was removed"

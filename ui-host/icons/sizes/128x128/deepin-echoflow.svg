@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="128px" height="128px" viewBox="0 0 128 128" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>apps/128/deepin-echoflow</title>
+    <defs>
+        <filter x="-9.6%" y="-7.7%" width="119.2%" height="119.2%" filterUnits="objectBoundingBox" id="filter-1">
+            <feOffset dx="0" dy="2" in="SourceAlpha" result="shadowOffsetOuter1"></feOffset>
+            <feGaussianBlur stdDeviation="3" in="shadowOffsetOuter1" result="shadowBlurOuter1"></feGaussianBlur>
+            <feComposite in="shadowBlurOuter1" in2="SourceAlpha" operator="out" result="shadowBlurOuter1"></feComposite>
+            <feColorMatrix values="0 0 0 0 0   0 0 0 0 0   0 0 0 0 0  0 0 0 0.2 0" type="matrix" in="shadowBlurOuter1" result="shadowMatrixOuter1"></feColorMatrix>
+            <feMerge>
+                <feMergeNode in="shadowMatrixOuter1"></feMergeNode>
+                <feMergeNode in="SourceGraphic"></feMergeNode>
+            </feMerge>
+        </filter>
+        <linearGradient x1="50%" y1="0%" x2="50%" y2="98.1385523%" id="linearGradient-2">
+            <stop stop-color="#FFFFFF" offset="0%"></stop>
+            <stop stop-color="#EDEDED" offset="100%"></stop>
+        </linearGradient>
+        <path d="M22,0 L82,0 C94.1502645,0 104,9.8497355 104,22 L104,82 C104,94.1502645 94.1502645,104 82,104 L22,104 C9.8497355,104 0,94.1502645 0,82 L0,22 C0,9.8497355 9.8497355,0 22,0 Z" id="path-3"></path>
+        <filter x="-1.0%" y="-1.0%" width="101.9%" height="101.9%" filterUnits="objectBoundingBox" id="filter-4">
+            <feOffset dx="0" dy="-2" in="SourceAlpha" result="shadowOffsetInner1"></feOffset>
+            <feComposite in="shadowOffsetInner1" in2="SourceAlpha" operator="arithmetic" k2="-1" k3="1" result="shadowInnerInner1"></feComposite>
+            <feColorMatrix values="0 0 0 0 0   0 0 0 0 0   0 0 0 0 0  0 0 0 0.101016171 0" type="matrix" in="shadowInnerInner1"></feColorMatrix>
+        </filter>
+        <linearGradient x1="50%" y1="125.393642%" x2="50%" y2="6.16297582e-31%" id="linearGradient-5">
+            <stop stop-color="#292F3D" offset="0%"></stop>
+            <stop stop-color="#073E69" offset="100%"></stop>
+        </linearGradient>
+        <linearGradient x1="24.2715181%" y1="109.40338%" x2="65.5118039%" y2="7.44270869%" id="linearGradient-6">
+            <stop stop-color="#0079FF" offset="0%"></stop>
+            <stop stop-color="#F636BA" offset="100%"></stop>
+        </linearGradient>
+        <linearGradient x1="38.1506848%" y1="76.9443594%" x2="25.9642022%" y2="124.836031%" id="linearGradient-7">
+            <stop stop-color="#09F7FE" stop-opacity="0" offset="0%"></stop>
+            <stop stop-color="#00FFEC" stop-opacity="0.184848599" offset="100%"></stop>
+        </linearGradient>
+        <linearGradient x1="72.2330667%" y1="0%" x2="56.9080285%" y2="44.4317658%" id="linearGradient-8">
+            <stop stop-color="#FF3B8A" offset="0%"></stop>
+            <stop stop-color="#FF3D98" stop-opacity="0" offset="100%"></stop>
+        </linearGradient>
+        <path d="M52,15.5 C61.9411255,15.5 70,23.5588745 70,33.5 L70,53 C70,62.9411255 61.9411255,71 52,71 C42.0588745,71 34,62.9411255 34,53 L34,33.5 C34,23.5588745 42.0588745,15.5 52,15.5 Z" id="path-9"></path>
+        <filter x="-2.8%" y="-1.8%" width="105.6%" height="107.2%" filterUnits="objectBoundingBox" id="filter-10">
+            <feOffset dx="0" dy="2" in="SourceAlpha" result="shadowOffsetOuter1"></feOffset>
+            <feColorMatrix values="0 0 0 0 0   0 0 0 0 0   0 0 0 0 0  0 0 0 0.08 0" type="matrix" in="shadowOffsetOuter1"></feColorMatrix>
+        </filter>
+        <linearGradient x1="100%" y1="30.8031353%" x2="34.8170445%" y2="20.7550441%" id="linearGradient-11">
+            <stop stop-color="#4766FF" offset="0%"></stop>
+            <stop stop-color="#FB37FF" offset="100%"></stop>
+        </linearGradient>
+        <linearGradient x1="12.5713924%" y1="57.4571679%" x2="46.3298108%" y2="12.8431913%" id="linearGradient-12">
+            <stop stop-color="#FF025A" offset="0%"></stop>
+            <stop stop-color="#FF8BF4" stop-opacity="0" offset="100%"></stop>
+        </linearGradient>
+        <linearGradient x1="58.2997492%" y1="43.4375873%" x2="26.1668758%" y2="100%" id="linearGradient-13">
+            <stop stop-color="#FF4FD7" stop-opacity="0" offset="0%"></stop>
+            <stop stop-color="#FF56E9" offset="100%"></stop>
+        </linearGradient>
+        <path d="M76.125,23.75 L75.9831906,23.7487488 C75.7463533,21.4853231 75.1216912,19.359599 73.5186617,18.0537849 C72.2950071,17.0570064 70.2567333,16.6879729 68.2788337,16.5527882 C68.2597073,16.3291556 68.25,16.1032115 68.25,15.875 C68.25,15.8331321 68.2503267,15.7913404 68.2509778,15.7496275 C70.378726,15.5348413 72.4746129,14.9828473 73.8071,13.6763592 C75.1865037,12.3238698 75.7705341,10.1847718 75.9967914,8.00168179 L76.125,8 C76.3715269,8 76.615408,8.01132801 76.8561511,8.03349191 C77.0851436,10.2042722 77.6671132,12.3322462 79.0312352,13.6763592 C80.2400429,14.867436 82.0760987,15.4300054 83.9965315,15.6834942 L84,15.875 C84,16.0869349 83.991628,16.2969143 83.9751966,16.5046257 C81.869022,16.6084297 79.8644269,17 78.6004868,18.3877463 C77.5111462,19.5837943 77.0500134,21.6559832 76.8581853,23.715856 C76.6167666,23.7386088 76.3722136,23.75 76.125,23.75 Z" id="path-14"></path>
+        <path d="M60.8777978,29.9742376 L60.7019553,29.9879729 L60.4961159,29.9929077 C60.4683006,29.9929077 60.4405516,29.9926387 60.4128716,29.9921031 C60.2856086,28.8764858 59.9636742,27.8383666 59.1722615,27.1936886 C58.5507399,26.6874025 57.5154665,26.4999532 56.5108453,26.4312833 L56.5013206,26.2925737 L56.4961159,26.0870042 C56.4961159,26.0652475 56.4962896,26.0435314 56.4966357,26.0218572 C57.5777594,25.9141235 58.6420737,25.633727 59.3187698,24.9702342 C60.0194188,24.2832561 60.3160692,23.1967314 60.4309937,22.0878612 L60.4961159,22.0870042 C60.6218475,22.0870042 60.7462243,22.0928052 60.868993,22.1041542 C60.9837634,23.206472 61.2793594,24.2874589 61.9722988,24.9702342 C62.5860834,25.5750158 63.5182493,25.8607769 64.4933392,25.9895974 L64.4961159,26.0870042 C64.4961159,26.1950005 64.491836,26.3017722 64.4834365,26.4071811 C63.4127036,26.4597375 62.3951886,26.6587805 61.753506,27.3633198 C61.2170105,27.9523681 60.9804994,28.9597949 60.8777978,29.9742376 Z" id="path-15"></path>
+        <filter x="-43.8%" y="-31.6%" width="187.5%" height="188.5%" filterUnits="objectBoundingBox" id="filter-16">
+            <feOffset dx="0" dy="1" in="SourceAlpha" result="shadowOffsetOuter1"></feOffset>
+            <feGaussianBlur stdDeviation="1" in="shadowOffsetOuter1" result="shadowBlurOuter1"></feGaussianBlur>
+            <feColorMatrix values="0 0 0 0 0.194290264   0 0 0 0 0.0727284469   0 0 0 0 0.16535966  0 0 0 0.190424566 0" type="matrix" in="shadowBlurOuter1"></feColorMatrix>
+        </filter>
+    </defs>
+    <g id="apps/128/deepin-echoflow" stroke="none" fill="none" fill-rule="evenodd" stroke-width="1">
+        <g id="deepin-echoflow" filter="url(#filter-1)" transform="translate(12, 12)">
+            <g id="矩形">
+                <use fill="url(#linearGradient-2)" fill-rule="evenodd" xlink:href="#path-3"></use>
+                <use fill="black" fill-opacity="1" filter="url(#filter-4)" xlink:href="#path-3"></use>
+            </g>
+            <path d="M34,47 L34,53 C34,62.9411255 42.0588745,71 52,71 C61.9411255,71 70,62.9411255 70,53 L70,47 L76,47 C76.5522847,47 77,47.4477153 77,48 L77,53 C77,65.4458829 67.9053247,75.7675906 55.9992566,77.6818405 L55.999,85.726 L72.5241951,88.7316718 C73.3788036,88.8870552 74,89.6313806 74,90.5 C74,91.3284271 73.3284271,92 72.5,92 L31.5,92 C30.6715729,92 30,91.3284271 30,90.5 C30,89.6313806 30.6211964,88.8870552 31.4758049,88.7316718 L47.999,85.727 L47.9997453,77.68168 C36.094167,75.7670137 27,65.4455351 27,53 L27,48 C27,47.4477153 27.4477153,47 28,47 L34,47 Z" id="形状结合" fill="url(#linearGradient-5)" fill-rule="nonzero"></path>
+            <g id="矩形" fill-rule="nonzero">
+                <use fill="black" fill-opacity="1" filter="url(#filter-10)" xlink:href="#path-9"></use>
+                <use fill="url(#linearGradient-6)" xlink:href="#path-9"></use>
+                <use fill="url(#linearGradient-7)" xlink:href="#path-9"></use>
+                <use fill="url(#linearGradient-8)" xlink:href="#path-9"></use>
+            </g>
+            <path d="M43,39 L60,39 C60.5522847,39 61,39.4477153 61,40 L61,42 C61,42.5522847 60.5522847,43 60,43 L43,43 C42.4477153,43 42,42.5522847 42,42 L42,40 C42,39.4477153 42.4477153,39 43,39 Z M43,49 L53,49 C53.5522847,49 54,49.4477153 54,50 L54,52 C54,52.5522847 53.5522847,53 53,53 L43,53 C42.4477153,53 42,52.5522847 42,52 L42,50 C42,49.4477153 42.4477153,49 43,49 Z" id="形状结合" fill="#EFECFF"></path>
+            <path d="M55,50 L55,52 C55,53.1045695 54.1045695,54 53,54 L43,54 C41.8954305,54 41,53.1045695 41,52 L41,50 C41,48.8954305 41.8954305,48 43,48 L53,48 C54.1045695,48 55,48.8954305 55,50 Z M43,49 C42.4477153,49 42,49.4477153 42,50 L42,52 C42,52.5522847 42.4477153,53 43,53 L53,53 C53.5522847,53 54,52.5522847 54,52 L54,50 C54,49.4477153 53.5522847,49 53,49 L43,49 Z M62,40 L62,42 C62,43.1045695 61.1045695,44 60,44 L43,44 C41.8954305,44 41,43.1045695 41,42 L41,40 C41,38.8954305 41.8954305,38 43,38 L60,38 C61.1045695,38 62,38.8954305 62,40 Z M43,39 C42.4477153,39 42,39.4477153 42,40 L42,42 C42,42.5522847 42.4477153,43 43,43 L60,43 C60.5522847,43 61,42.5522847 61,42 L61,40 C61,39.4477153 60.5522847,39 60,39 L43,39 Z" id="形状结合" fill-opacity="0.04" fill="#000000" fill-rule="nonzero"></path>
+            <g id="形状结合" opacity="0.876331148" fill-rule="nonzero">
+                <use fill="url(#linearGradient-11)" xlink:href="#path-14"></use>
+                <use fill="url(#linearGradient-12)" xlink:href="#path-14"></use>
+                <use fill="url(#linearGradient-13)" xlink:href="#path-14"></use>
+            </g>
+            <g id="形状结合">
+                <use fill="black" fill-opacity="1" filter="url(#filter-16)" xlink:href="#path-15"></use>
+                <use fill="#FFFFFF" fill-rule="evenodd" xlink:href="#path-15"></use>
+            </g>
+        </g>
+    </g>
+</svg>
