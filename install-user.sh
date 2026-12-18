@@ -98,6 +98,9 @@ rm -f "$PREFIX/bin/echoflow-service" "$PREFIX/bin/echoflow-ui" \
       "$PREFIX/share/echoflow/echoflow-autostart.desktop" \
       "$PREFIX/etc/xdg/autostart/echoflow-autostart.desktop" \
       "$PREFIX/share/icons/hicolor/scalable/apps/echoflow.svg"
+# Remove the previous single scalable icon so the desktop selects the newly
+# installed size-specific variants from the hicolor theme.
+rm -f "$PREFIX/share/icons/hicolor/scalable/apps/deepin-echoflow.svg"
 rm -f "$PREFIX/share/deepin-echoflow/deepin-echoflow-autostart.desktop"
 
 

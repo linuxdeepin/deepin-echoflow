@@ -33,6 +33,9 @@ rm -f "$PREFIX/share/applications/deepin-echoflow.desktop"
 rm -f "$PREFIX/share/deepin-echoflow/deepin-echoflow-autostart.desktop"
 rm -f "$PREFIX/etc/xdg/autostart/deepin-echoflow-autostart.desktop"
 rm -f "$PREFIX/share/icons/hicolor/scalable/apps/deepin-echoflow.svg"
+for icon_size in 16 24 32 48 64 96 128 256 512; do
+  rm -f "$PREFIX/share/icons/hicolor/${icon_size}x${icon_size}/apps/deepin-echoflow.svg"
+done
 
 # Superseded local entry points can remain after an interrupted upgrade.
 rm -f "$HOME/.local/share/fcitx5/addon/echoflow.conf" \

@@ -32,6 +32,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QSaveFile>
+#include <QSize>
 #include <QScreen>
 #include <QRect>
 #include <QScopeGuard>
@@ -298,7 +299,12 @@ int main(int argc, char **argv) {
     app.setQuitOnLastWindowClosed(false);
     app.loadTranslator();
 
-    const QIcon appIcon(QStringLiteral(":/icons/deepin-echoflow.svg"));
+    QIcon appIcon;
+    constexpr int kAppIconSizes[] = {16, 24, 32, 48, 64, 96, 128, 256, 512};
+    for (const int iconSize : kAppIconSizes) {
+        const QString iconPath = QStringLiteral(":/icons/%1x%1/deepin-echoflow.svg").arg(iconSize);
+        appIcon.addFile(iconPath, QSize(iconSize, iconSize));
+    }
     app.setWindowIcon(appIcon);
 
     QCommandLineParser parser;

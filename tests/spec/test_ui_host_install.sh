@@ -18,7 +18,7 @@ cmake --build "$CUSTOM_BUILD" -j2 >/dev/null
 DESTDIR="$DESTDIR_ROOT" cmake --install "$CUSTOM_BUILD" >/dev/null
 
 INSTALLED_DESKTOP="$DESTDIR_ROOT$CUSTOM_PREFIX/share/applications/deepin-echoflow.desktop"
-INSTALLED_ICON="$DESTDIR_ROOT$CUSTOM_PREFIX/share/icons/hicolor/scalable/apps/deepin-echoflow.svg"
+INSTALLED_ICON="$DESTDIR_ROOT$CUSTOM_PREFIX/share/icons/hicolor/48x48/apps/deepin-echoflow.svg"
 INSTALLED_BINARY="$DESTDIR_ROOT$CUSTOM_PREFIX/bin/deepin-echoflow-ui"
 
 [[ -x "$INSTALLED_BINARY" ]] || { echo "FAIL - standalone UI binary not installed" >&2; exit 1; }
