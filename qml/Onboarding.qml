@@ -298,8 +298,21 @@ Item {
                     radius: 7
                     color: Qt.rgba(1, 1, 1, 0.84)
                     readonly property bool selectedDownloaded: modelData.downloaded && modelData.selected
+                    // Local progress values updated by modelProgressChanged
+                    // so the Repeater is not rebuilt on every byte update.
+                    property int localDone: modelData.done
+                    property int localTotal: modelData.total
                     border.width: 1
                     border.color: "#d7e0eb"
+                    Connections {
+                        target: setupController
+                        function onModelProgressChanged(modelId, done, total) {
+                            if (modelId === modelCard.modelData.id) {
+                                modelCard.localDone = done
+                                modelCard.localTotal = total
+                            }
+                        }
+                    }
                     MouseArea {
                         anchors.fill: parent
                         z: 0
@@ -383,18 +396,18 @@ Item {
                                     Layout.maximumWidth: 270
                                     Layout.fillWidth: true
                                     implicitHeight: 10
-                                    value: modelCard.modelData.total > 0
-                                           ? modelCard.modelData.done / modelCard.modelData.total : 0
-                                    indeterminate: modelCard.modelData.total <= 0
+                                    value: modelCard.localTotal > 0
+                                           ? modelCard.localDone / modelCard.localTotal : 0
+                                    indeterminate: modelCard.localTotal <= 0
                                 }
                                 D.Label {
                                     id: downloadProgressLabel
                                     objectName: "modelProgressStatus_" + modelCard.modelData.id
-                                    text: modelCard.modelData.total > 0
-                                          ? (modelCard.modelData.done / 1048576).toFixed(1)
+                                    text: modelCard.localTotal > 0
+                                          ? (modelCard.localDone / 1048576).toFixed(1)
                                             + " MB / "
-                                            + (modelCard.modelData.total / 1048576).toFixed(1) + " MB"
-                                          : (modelCard.modelData.done / 1048576).toFixed(1) + " MB"
+                                            + (modelCard.localTotal / 1048576).toFixed(1) + " MB"
+                                          : (modelCard.localDone / 1048576).toFixed(1) + " MB"
                                     color: "#9aa0a8"
                                     font: D.DTK.fontManager.t10
                                     elide: Text.ElideRight
@@ -471,7 +484,7 @@ Item {
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: {
                                     if (modelCard.modelData.downloading) {
-                                        setupController.cancelModelDownload()
+                                        setupController.cancelModelDownload(modelCard.modelData.id)
                                     } else if (modelCard.modelData.downloaded) {
                                         root.selectModel(modelCard.modelData.id)
                                     } else {
