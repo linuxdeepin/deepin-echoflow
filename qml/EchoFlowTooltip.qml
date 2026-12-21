@@ -239,6 +239,7 @@ Window {
                 sourceSize: Qt.size(width, height)
                 theme: D.DTK.themeType
                 name: "voice_input"
+                palette.foreground: "#0058DE"
             }
 
             // The Sketch microphone has three sound-reactive forms: outline

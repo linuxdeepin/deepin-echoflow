@@ -305,7 +305,7 @@ void CapsuleController::setAudioLevel(double level, const QVariantList& waveform
 QString CapsuleController::recordingDuration() const
 {
     const auto tenths = recordingClock_.isValid() ? recordingClock_.elapsed() / 100 : 0;
-    if (tenths > 600) return QStringLiteral("60s+");
+    if (tenths > 600) return QStringLiteral("60s +");
     return QStringLiteral("%1.%2s").arg(tenths / 10).arg(tenths % 10);
 }
 
