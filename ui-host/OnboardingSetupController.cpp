@@ -49,20 +49,46 @@ OnboardingSetupController::OnboardingSetupController(ModelSetupSource *model,
     itemStates_.fill(SetupItemState::Pending);
 
     connect(model_, &ModelSetupSource::progress, this,
-            [this](qint64 done, qint64 total) {
-        progressDone_ = done;
-        progressTotal_ = total;
-        emit progressChanged(done, total);
-        emit viewStateChanged();
+            [this](const QString &modelId, qint64 done, qint64 total) {
+        if (modelId == downloadingModelId_) {
+            progressDone_ = done;
+            progressTotal_ = total;
+            emit progressChanged(done, total);
+        }
+        // High-frequency byte progress must NOT emit viewStateChanged(),
+        // which would rebuild the entire models Repeater in QML.  Instead,
+        // emit a dedicated per-model signal so only the matching delegate
+        // updates its local progress values.
+        emit modelProgressChanged(modelId, done, total);
     });
     connect(model_, &ModelSetupSource::finished, this,
-            [this](bool ok, const QString &error) {
-        if (itemState(SetupItem::Model) != SetupItemState::Running) {
+            [this](const QString &modelId, bool ok, const QString &error) {
+        if (modelId != downloadingModelId_
+            || itemState(SetupItem::Model) != SetupItemState::Running) {
+            emit viewStateChanged();
             return;
         }
+        downloadingModelId_.clear();
         setItemState(SetupItem::Model,
                      ok ? SetupItemState::Succeeded : SetupItemState::Failed,
                      ok ? QString() : error);
+        if (ok) {
+            const auto choices = model_->modelChoices();
+            bool hasDownloadedSelected = false;
+            for (const auto &choice : choices) {
+                const auto m = choice.toMap();
+                if (m.value(QStringLiteral("downloaded")).toBool()
+                    && m.value(QStringLiteral("selected")).toBool()) {
+                    hasDownloadedSelected = true;
+                    break;
+                }
+            }
+            if (!hasDownloadedSelected) {
+                model_->setSelectedModelId(modelId);
+                emit modelAutoSelected(modelId);
+                emit viewStateChanged();
+            }
+        }
         if (ok && serviceStartAfterModel_) {
             serviceStartAfterModel_ = false;
             if (initialProbesRemaining_ > 0) {
@@ -72,6 +98,10 @@ OnboardingSetupController::OnboardingSetupController(ModelSetupSource *model,
             }
         }
         checkForCompletion();
+    });
+    connect(model_, &ModelSetupSource::downloadStateChanged, this,
+            [this](const QString &) {
+        emit viewStateChanged();
     });
     connect(runner_, &SetupCommandRunner::finished, this,
             &OnboardingSetupController::handleCommandFinished);
@@ -142,13 +172,13 @@ bool OnboardingSetupController::beginModelDownload(const QString &modelId)
     if (started_ || itemState(SetupItem::Model) == SetupItemState::Running) {
         return false;
     }
-    if (!model_->setSelectedModelId(modelId)) return false;
-    if (model_->modelPresent()) {
+    if (model_->modelPresentFor(modelId)) {
         setItemState(SetupItem::Model, SetupItemState::Succeeded);
         emit viewStateChanged();
         return true;
     }
     serviceStartAfterModel_ = false;
+    downloadingModelId_ = modelId;
     setItemState(SetupItem::Model, SetupItemState::Running);
     if (!model_->startDownloadFor(modelId)) {
         setItemState(SetupItem::Model, SetupItemState::Failed,
@@ -159,11 +189,14 @@ bool OnboardingSetupController::beginModelDownload(const QString &modelId)
     return true;
 }
 
-void OnboardingSetupController::cancelModelDownload()
+void OnboardingSetupController::cancelModelDownload(const QString &modelId)
 {
-    if (itemState(SetupItem::Model) != SetupItemState::Running || started_) return;
-    model_->cancelDownload();
-    setItemState(SetupItem::Model, SetupItemState::Pending);
+    if (!model_->downloadRunningFor(modelId)) return;
+    model_->cancelDownloadFor(modelId);
+    if (modelId == downloadingModelId_) {
+        downloadingModelId_.clear();
+        setItemState(SetupItem::Model, SetupItemState::Pending);
+    }
     emit viewStateChanged();
 }
 
@@ -321,8 +354,9 @@ void OnboardingSetupController::beginReconstruction()
 {
     if (model_->modelPresent()) {
         itemStates_[indexOf(SetupItem::Model)] = SetupItemState::Succeeded;
-    } else if (model_->downloadRunning()) {
+    } else if (model_->downloadRunningFor(model_->selectedModelId())) {
         itemStates_[indexOf(SetupItem::Model)] = SetupItemState::Running;
+        downloadingModelId_ = model_->selectedModelId();
         serviceStartAfterModel_ = true;
     } else {
         serviceStartAfterModel_ = true;
@@ -344,9 +378,12 @@ void OnboardingSetupController::startItem(SetupItem item)
     case SetupItem::Model:
         if (model_->modelPresent()) {
             setItemState(item, SetupItemState::Succeeded);
-        } else if (!model_->downloadRunning()) {
+        } else if (!model_->downloadRunningFor(model_->selectedModelId())) {
             serviceStartAfterModel_ = true;
+            downloadingModelId_ = model_->selectedModelId();
             model_->startDownload();
+        } else {
+            downloadingModelId_ = model_->selectedModelId();
         }
         break;
     case SetupItem::UiAutostart:

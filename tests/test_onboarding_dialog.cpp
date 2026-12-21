@@ -26,6 +26,7 @@ public:
 
     bool modelPresent() const override { return present; }
     bool downloadRunning() const override { return running; }
+    bool downloadRunningFor(const QString &modelId) const override { Q_UNUSED(modelId) return running; }
     void startDownload() override { ++starts; running = true; }
     QString selectedModelId() const override { return selectedId; }
     bool setSelectedModelId(const QString &id) override
@@ -33,6 +34,7 @@ public:
         selectedId = id;
         return true;
     }
+    void cancelDownloadFor(const QString &modelId) override { Q_UNUSED(modelId) cancelDownload(); }
     QVariantList modelChoices() const override
     {
         QVariantMap small;
@@ -58,7 +60,7 @@ public:
     {
         running = false;
         present = ok;
-        emit finished(ok, error);
+        emit finished(selectedId, ok, error);
     }
 };
 
@@ -311,7 +313,7 @@ void TestOnboardingDialog::modelDownloadCanStartAndCancel()
     QVERIFY(controller.beginModelDownload(QStringLiteral("qwen3-asr-0.6b")));
     QCOMPARE(model.starts, 1);
     QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
-    controller.cancelModelDownload();
+    controller.cancelModelDownload(QStringLiteral("qwen3-asr-0.6b"));
     QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Pending);
     QVERIFY(!controller.isComplete());
 }
@@ -321,7 +323,6 @@ void TestOnboardingDialog::modelCardStartsTheSelectedDownload()
     QTemporaryDir dir;
     OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
     FakeModelSource model;
-    model.showDownloadedChoice = false;
     FakeCommandRunner runner;
     OnboardingSetupController controller(&model, &runner, &state);
     finishInitialProbe(runner);
@@ -329,10 +330,10 @@ void TestOnboardingDialog::modelCardStartsTheSelectedDownload()
     QSignalSpy selectionSpy(&view, &OnboardingDialog::modelSelectionChanged);
     QVERIFY(QMetaObject::invokeMethod(view.rootObject(), "startModelDownload",
                                       Q_ARG(QVariant, QVariant(QStringLiteral("qwen3-asr-1.7b")))));
-    QCOMPARE(model.selectedId, QStringLiteral("qwen3-asr-1.7b"));
     QCOMPARE(model.starts, 1);
     QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
-    QCOMPARE(selectionSpy.count(), 1);
+    QCOMPARE(model.selectedId, QStringLiteral("qwen3-asr-0.6b"));
+    QCOMPARE(selectionSpy.count(), 0);
 }
 
 void TestOnboardingDialog::modelPageCannotAdvanceWithoutDownloadedModel()
