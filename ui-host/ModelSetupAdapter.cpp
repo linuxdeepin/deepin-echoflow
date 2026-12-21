@@ -141,14 +141,24 @@ QVariantList ModelSetupAdapter::modelChoices() const
 
 bool ModelSetupAdapter::modelPresent() const
 {
-    const auto &entry = modelForId(modelId_);
-    const QString dir = QDir(configDir_).filePath(modelId_);
+    return modelPresentFor(modelId_);
+}
+
+bool ModelSetupAdapter::modelPresentFor(const QString &modelId) const
+{
+    const auto &entry = modelForId(modelId);
+    const QString dir = QDir(configDir_).filePath(modelId);
     return echoflow::isModelPresent(std::filesystem::path(dir.toStdString()), entry);
 }
 
 bool ModelSetupAdapter::downloadRunning() const
 {
-    return snapshotProvider_(modelId_).state ==
+    return downloadRunningFor(modelId_);
+}
+
+bool ModelSetupAdapter::downloadRunningFor(const QString &modelId) const
+{
+    return snapshotProvider_(modelId).state ==
            echoflow::DownloadState::Downloading;
 }
 
@@ -177,6 +187,13 @@ void ModelSetupAdapter::cancelDownload()
     }
 }
 
+void ModelSetupAdapter::cancelDownloadFor(const QString &modelId)
+{
+    if (coordinator_) {
+        coordinator_->cancel(modelId);
+    }
+}
+
 void ModelSetupAdapter::observeCoordinator(
     echoflow::ModelDownloadCoordinator *coordinator)
 {
@@ -200,21 +217,18 @@ void ModelSetupAdapter::handleProgress(const QString &id, qint64 done,
                                        qint64 total, const QString &file)
 {
     Q_UNUSED(file)
-    if (id == activeDownloadId_) {
-        emit progress(done, total);
-    }
+    emit progress(id, done, total);
 }
 
 void ModelSetupAdapter::handleStateChanged(const QString &id,
                                            echoflow::DownloadState state,
                                            const QString &error)
 {
-    if (id != activeDownloadId_) {
-        return;
-    }
     if (state == echoflow::DownloadState::Succeeded) {
-        emit finished(true, {});
+        emit finished(id, true, {});
     } else if (state == echoflow::DownloadState::Failed) {
-        emit finished(false, error);
+        emit finished(id, false, error);
+    } else {
+        emit downloadStateChanged(id);
     }
 }

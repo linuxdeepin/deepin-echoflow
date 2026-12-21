@@ -11,9 +11,11 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QRegularExpression>
+#include <QSet>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QVariantMap>
 
 #include <stdexcept>
 
@@ -24,9 +26,19 @@ public:
     bool running = false;
     int starts = 0;
     QString selectedId = QStringLiteral("qwen3-asr-0.6b");
+    QString downloadingForId;
+    QString cancelledId;
+    QSet<QString> presentModels;
+    QVariantList modelChoicesData;
 
     bool modelPresent() const override { return present; }
+    bool modelPresentFor(const QString &modelId) const override {
+        if (presentModels.contains(modelId)) return true;
+        if (modelId == selectedId) return present;
+        return false;
+    }
     bool downloadRunning() const override { return running; }
+    bool downloadRunningFor(const QString &modelId) const override { return downloadingForId.isEmpty() ? running : (modelId == downloadingForId); }
     void startDownload() override
     {
         ++starts;
@@ -38,13 +50,30 @@ public:
         selectedId = id;
         return true;
     }
+    QVariantList modelChoices() const override { return modelChoicesData; }
+    void cancelDownloadFor(const QString &modelId) override {
+        cancelledId = modelId;
+        if (!downloadingForId.isEmpty() && modelId == downloadingForId) {
+            downloadingForId.clear();
+        }
+        if (modelId == selectedId) {
+            running = false;
+        }
+    }
 
-    void reportProgress(qint64 done, qint64 total) { emit progress(done, total); }
+    void reportProgress(qint64 done, qint64 total) { emit progress(selectedId, done, total); }
+    void reportProgressFor(const QString &id, qint64 done, qint64 total) { emit progress(id, done, total); }
     void finish(bool ok, const QString &error = {})
     {
         running = false;
         present = ok;
-        emit finished(ok, error);
+        if (ok) presentModels.insert(selectedId);
+        emit finished(selectedId, ok, error);
+    }
+    void finishFor(const QString &id, bool ok, const QString &error = {})
+    {
+        if (ok) presentModels.insert(id);
+        emit finished(id, ok, error);
     }
 };
 
@@ -108,6 +137,20 @@ private slots:
     void modelAdapterRejectsEmptyDependencies();
     void modelAdapterFiltersCoordinatorSignals();
     void modelAdapterObservationIsIdempotentAndSwitchable();
+    void externalDownloadDoesNotBlockOnboarding();
+    void cancelWithModelIdOnlyAffectsThatModel();
+    void cancelAfterStartResetsToPending();
+    void cancelExternalDownloadByModelId();
+    void cancelHidesDownloadEntry();
+    void cancelExternalDownloadPreservesOnboardingState();
+    void modelAdapterForwardsDownloadingAndIdleState();
+    void externalDownloadProgressRefreshesUI();
+    void progressDoesNotEmitViewStateChanged();
+    void modelProgressChangedCarriesModelId();
+    void externalDownloadSuccessRefreshesUI();
+    void externalDownloadFailureRefreshesUI();
+    void downloadDoesNotChangeSelection();
+    void downloadAutoSelectsWhenNoSelectedModel();
 };
 
 static void finishSuccessfulCommands(FakeCommandRunner &runner)
@@ -758,6 +801,7 @@ void TestOnboardingSetupController::modelAdapterFiltersCoordinatorSignals()
     QSignalSpy progressSpy(&adapter, &ModelSetupSource::progress);
     QSignalSpy finishedSpy(&adapter, &ModelSetupSource::finished);
 
+    // Adapter now forwards all model IDs — controller decides filtering.
     emit coordinator->progress(QStringLiteral("qwen3-asr-1.7b"), 1, 10,
                                QStringLiteral("other.gguf"));
     emit coordinator->stateChanged(QStringLiteral("qwen3-asr-1.7b"),
@@ -775,14 +819,36 @@ void TestOnboardingSetupController::modelAdapterFiltersCoordinatorSignals()
                                    echoflow::DownloadState::Failed,
                                    QStringLiteral("network error"));
 
-    QCOMPARE(progressSpy.count(), 1);
-    QCOMPARE(progressSpy.first().at(0).toLongLong(), 4);
-    QCOMPARE(progressSpy.first().at(1).toLongLong(), 10);
-    QCOMPARE(finishedSpy.count(), 2);
-    QCOMPARE(finishedSpy.at(0).at(0).toBool(), true);
-    QVERIFY(finishedSpy.at(0).at(1).toString().isEmpty());
-    QCOMPARE(finishedSpy.at(1).at(0).toBool(), false);
-    QCOMPARE(finishedSpy.at(1).at(1).toString(), QStringLiteral("network error"));
+    QCOMPARE(progressSpy.count(), 2);
+    QCOMPARE(progressSpy.at(0).at(0).toString(), QStringLiteral("qwen3-asr-1.7b"));
+    QCOMPARE(progressSpy.at(0).at(1).toLongLong(), 1);
+    QCOMPARE(progressSpy.at(0).at(2).toLongLong(), 10);
+    QCOMPARE(progressSpy.at(1).at(0).toString(), QStringLiteral("qwen3-asr-0.6b"));
+    QCOMPARE(progressSpy.at(1).at(1).toLongLong(), 4);
+    QCOMPARE(progressSpy.at(1).at(2).toLongLong(), 10);
+    QCOMPARE(finishedSpy.count(), 3);
+    QCOMPARE(finishedSpy.at(0).at(0).toString(), QStringLiteral("qwen3-asr-1.7b"));
+    QCOMPARE(finishedSpy.at(0).at(1).toBool(), false);
+    QCOMPARE(finishedSpy.at(0).at(2).toString(), QStringLiteral("other failed"));
+    QCOMPARE(finishedSpy.at(1).at(0).toString(), QStringLiteral("qwen3-asr-0.6b"));
+    QCOMPARE(finishedSpy.at(1).at(1).toBool(), true);
+    QVERIFY(finishedSpy.at(1).at(2).toString().isEmpty());
+    QCOMPARE(finishedSpy.at(2).at(0).toString(), QStringLiteral("qwen3-asr-0.6b"));
+    QCOMPARE(finishedSpy.at(2).at(1).toBool(), false);
+    QCOMPARE(finishedSpy.at(2).at(2).toString(), QStringLiteral("network error"));
+
+    // Downloading and Idle states are forwarded via downloadStateChanged
+    // so UI can show/hide the cancel button during pre-sizing phase.
+    QSignalSpy stateChangedSpy(&adapter, &ModelSetupSource::downloadStateChanged);
+    emit coordinator->stateChanged(QStringLiteral("qwen3-asr-0.6b"),
+                                   echoflow::DownloadState::Downloading, {});
+    QCOMPARE(stateChangedSpy.count(), 1);
+    QCOMPARE(stateChangedSpy.at(0).at(0).toString(), QStringLiteral("qwen3-asr-0.6b"));
+
+    emit coordinator->stateChanged(QStringLiteral("qwen3-asr-1.7b"),
+                                   echoflow::DownloadState::Idle, {});
+    QCOMPARE(stateChangedSpy.count(), 2);
+    QCOMPARE(stateChangedSpy.at(1).at(0).toString(), QStringLiteral("qwen3-asr-1.7b"));
 }
 
 void TestOnboardingSetupController::modelAdapterObservationIsIdempotentAndSwitchable()
@@ -806,6 +872,455 @@ void TestOnboardingSetupController::modelAdapterObservationIsIdempotentAndSwitch
     adapter.observeCoordinator(coordinator);
     emit coordinator->progress(QStringLiteral("qwen3-asr-0.6b"), 3, 3, {});
     QCOMPARE(progressSpy.count(), 2);
+}
+
+void TestOnboardingSetupController::externalDownloadDoesNotBlockOnboarding()
+{
+    // Regression: when a different (non-selected) model is downloading,
+    // beginReconstruction must not mark the Model item as Running,
+    // and startItem(Model) must still start the selected model's download.
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    model.present = false;
+    model.downloadingForId = QStringLiteral("qwen3-asr-1.7b"); // different model downloading
+    model.selectedId = QStringLiteral("qwen3-asr-0.6b");
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    runner.finish(QStringLiteral("service-initial-check"), false,
+                  QStringLiteral("inactive"));
+    runner.calls.clear();
+
+    // Model must NOT be Running — only the selected model's download counts
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Pending);
+
+    // Starting setup should start downloading the selected model, not skip it
+    controller.start();
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+    QCOMPARE(model.starts, 1);
+
+    // The selected model finishes — controller should transition to Succeeded
+    model.downloadingForId.clear();
+    model.finish(true);
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Succeeded);
+}
+
+void TestOnboardingSetupController::cancelWithModelIdOnlyAffectsThatModel()
+{
+    // Regression: cancelModelDownload cancels based on coordinator download
+    // state, not on the controller's own Running state or downloadingModelId_.
+    // Canceling a model that is not actually downloading is a no-op.
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    model.present = false;
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+
+    controller.beginModelDownload(QStringLiteral("qwen3-asr-0.6b"));
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+    QCOMPARE(model.starts, 1);
+    // Simulate per-model-ID tracking: only 0.6b is downloading
+    model.downloadingForId = QStringLiteral("qwen3-asr-0.6b");
+
+    // Cancel with a *different* model ID that is NOT downloading — no-op
+    controller.cancelModelDownload(QStringLiteral("qwen3-asr-1.7b"));
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+    QVERIFY(model.cancelledId.isEmpty());
+
+    // Cancel with the correct model ID (which IS downloading) — resets to Pending
+    controller.cancelModelDownload(QStringLiteral("qwen3-asr-0.6b"));
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Pending);
+    QCOMPARE(model.cancelledId, QStringLiteral("qwen3-asr-0.6b"));
+}
+
+void TestOnboardingSetupController::cancelAfterStartResetsToPending()
+{
+    // Regression: after start() sets started_ = true and triggers model
+    // download via startItem(Model), cancelModelDownload must still work.
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    model.present = false;
+    model.selectedId = QStringLiteral("qwen3-asr-0.6b");
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+
+    // start() sets started_ = true and launches pending items including model download
+    controller.start();
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+    QCOMPARE(model.starts, 1);
+
+    // Cancel the model download — must reset to Pending even though started_ is true
+    controller.cancelModelDownload(QStringLiteral("qwen3-asr-0.6b"));
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Pending);
+}
+
+
+void TestOnboardingSetupController::cancelExternalDownloadByModelId()
+{
+    // Regression (corr-4 req 5a): settings page starts download of an
+    // unselected model; onboarding can cancel it by model ID even though
+    // the controller's own SetupItem::Model is not Running.
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    model.present = false;
+    model.selectedId = QStringLiteral("qwen3-asr-0.6b");
+    model.downloadingForId = QStringLiteral("qwen3-asr-1.7b");
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+
+    // Controller's own model is NOT Running
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Pending);
+
+    // Cancel the external download by model ID — must call cancelDownloadFor
+    controller.cancelModelDownload(QStringLiteral("qwen3-asr-1.7b"));
+    QCOMPARE(model.cancelledId, QStringLiteral("qwen3-asr-1.7b"));
+    // Controller's own model state unchanged
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Pending);
+}
+
+void TestOnboardingSetupController::cancelHidesDownloadEntry()
+{
+    // Regression (corr-4 req 5b): after cancel, downloadRunningFor returns
+    // false and viewStateChanged is emitted so UI hides the cancel button.
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    model.present = false;
+    model.downloadingForId = QStringLiteral("qwen3-asr-1.7b");
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+
+    QVERIFY(model.downloadRunningFor(QStringLiteral("qwen3-asr-1.7b")));
+
+    QSignalSpy viewSpy(&controller, &OnboardingSetupController::viewStateChanged);
+    controller.cancelModelDownload(QStringLiteral("qwen3-asr-1.7b"));
+    QVERIFY(viewSpy.count() >= 1);
+    QVERIFY(!model.downloadRunningFor(QStringLiteral("qwen3-asr-1.7b")));
+}
+
+void TestOnboardingSetupController::cancelExternalDownloadPreservesOnboardingState()
+{
+    // Regression (corr-4 req 5c): canceling an external download does not
+    // change the onboarding install state or other model states.
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    model.present = false;
+    model.selectedId = QStringLiteral("qwen3-asr-0.6b");
+    model.downloadingForId = QStringLiteral("qwen3-asr-1.7b");
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+    runner.calls.clear();
+
+    controller.start();
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+    QCOMPARE(model.starts, 1);
+
+    // Cancel the external (1.7b) download — must not affect onboarding's model
+    controller.cancelModelDownload(QStringLiteral("qwen3-asr-1.7b"));
+    QCOMPARE(model.cancelledId, QStringLiteral("qwen3-asr-1.7b"));
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+
+    // The onboarding's own model (0.6b) download is still running and can finish
+    model.finish(true);
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Succeeded);
+}
+
+void TestOnboardingSetupController::modelAdapterForwardsDownloadingAndIdleState()
+{
+    // Regression (corr-4 req 3+4): adapter must forward Downloading and Idle
+    // states via downloadStateChanged so UI can show cancel button during
+    // pre-sizing phase (before first progress signal) and hide it on cancel.
+    ModelSetupAdapter adapter(QStringLiteral("/unused"), QStringLiteral("official"),
+                              [](const QString &) { return echoflow::DownloadSnapshot{}; },
+                              [](const echoflow::ModelEntry &, const QString &,
+                                 const QString &) {});
+    auto *coordinator = echoflow::ModelDownloadCoordinator::instance();
+    adapter.observeCoordinator(coordinator);
+    QSignalSpy stateSpy(&adapter, &ModelSetupSource::downloadStateChanged);
+
+    // Downloading — must forward immediately, before any progress signal
+    emit coordinator->stateChanged(QStringLiteral("qwen3-asr-1.7b"),
+                                   echoflow::DownloadState::Downloading, {});
+    QCOMPARE(stateSpy.count(), 1);
+    QCOMPARE(stateSpy.at(0).at(0).toString(), QStringLiteral("qwen3-asr-1.7b"));
+
+    // Idle (cancel) — must forward so UI hides cancel button
+    emit coordinator->stateChanged(QStringLiteral("qwen3-asr-1.7b"),
+                                   echoflow::DownloadState::Idle, {});
+    QCOMPARE(stateSpy.count(), 2);
+    QCOMPARE(stateSpy.at(1).at(0).toString(), QStringLiteral("qwen3-asr-1.7b"));
+}
+
+void TestOnboardingSetupController::externalDownloadProgressRefreshesUI()
+{
+    // Regression (corr-5 req 1+2+5a, updated corr-6): onboarding tracks 0.6B,
+    // settings page starts 1.7B download; 1.7B progress must trigger
+    // modelProgressChanged (not viewStateChanged) so the QML Repeater is not
+    // rebuilt, without advancing onboarding install progress.
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    model.present = false;
+    model.selectedId = QStringLiteral("qwen3-asr-0.6b");
+    model.downloadingForId = QStringLiteral("qwen3-asr-1.7b");
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+
+    // Start onboarding download for 0.6B
+    controller.start();
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+    QCOMPARE(controller.selectedModelId(), QStringLiteral("qwen3-asr-0.6b"));
+
+    QSignalSpy viewSpy(&controller, &OnboardingSetupController::viewStateChanged);
+    QSignalSpy progSpy(&controller, &OnboardingSetupController::progressChanged);
+    QSignalSpy modelProgSpy(&controller,
+        &OnboardingSetupController::modelProgressChanged);
+
+    // External 1.7B progress — must trigger modelProgressChanged but NOT
+    // viewStateChanged (no Repeater rebuild) and NOT progressChanged.
+    model.reportProgressFor(QStringLiteral("qwen3-asr-1.7b"), 500, 1000);
+    QCOMPARE(viewSpy.count(), 0);
+    QCOMPARE(progSpy.count(), 0);
+    QCOMPARE(modelProgSpy.count(), 1);
+    QCOMPARE(modelProgSpy.at(0).at(0).toString(), QStringLiteral("qwen3-asr-1.7b"));
+    QCOMPARE(modelProgSpy.at(0).at(1).toLongLong(), 500);
+    QCOMPARE(modelProgSpy.at(0).at(2).toLongLong(), 1000);
+
+    // Onboarding's own 0.6B progress — must trigger modelProgressChanged and
+    // progressChanged, but still NOT viewStateChanged.
+    model.reportProgress(100, 200);
+    QCOMPARE(viewSpy.count(), 0);
+    QVERIFY(progSpy.count() >= 1);
+    QCOMPARE(controller.progressDone(), 100);
+    QCOMPARE(controller.progressTotal(), 200);
+    QCOMPARE(modelProgSpy.count(), 2);
+    QCOMPARE(modelProgSpy.at(1).at(0).toString(), QStringLiteral("qwen3-asr-0.6b"));
+
+    // Onboarding install item still Running, downloadingModelId_ still 0.6B
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+}
+
+void TestOnboardingSetupController::progressDoesNotEmitViewStateChanged()
+{
+    // Regression (corr-6 req 1+4): byte-level progress updates must not emit
+    // viewStateChanged(), which would rebuild the models Repeater in QML.
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+    controller.start();
+
+    QSignalSpy viewSpy(&controller, &OnboardingSetupController::viewStateChanged);
+    QSignalSpy modelProgSpy(&controller,
+        &OnboardingSetupController::modelProgressChanged);
+
+    // Multiple rapid progress updates
+    for (int i = 1; i <= 50; ++i) {
+        model.reportProgress(i, 100);
+    }
+
+    // viewStateChanged must never fire from progress updates
+    QCOMPARE(viewSpy.count(), 0);
+    // modelProgressChanged must fire for every update
+    QCOMPARE(modelProgSpy.count(), 50);
+    QCOMPARE(controller.progressDone(), 50);
+    QCOMPARE(controller.progressTotal(), 100);
+}
+
+void TestOnboardingSetupController::modelProgressChangedCarriesModelId()
+{
+    // Regression (corr-6 req 2+4): modelProgressChanged carries the modelId
+    // so QML delegates can filter and update only the matching row.  Progress
+    // for a non-tracked model still emits the signal (for other delegates).
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    model.selectedId = QStringLiteral("qwen3-asr-0.6b");
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+    controller.start();
+
+    QSignalSpy modelProgSpy(&controller,
+        &OnboardingSetupController::modelProgressChanged);
+
+    // Progress for the onboarding-tracked model
+    model.reportProgress(10, 20);
+    QCOMPARE(modelProgSpy.count(), 1);
+    QCOMPARE(modelProgSpy.at(0).at(0).toString(), QStringLiteral("qwen3-asr-0.6b"));
+    QCOMPARE(modelProgSpy.at(0).at(1).toLongLong(), 10);
+    QCOMPARE(modelProgSpy.at(0).at(2).toLongLong(), 20);
+
+    // Progress for a different model (e.g. started from settings page)
+    model.reportProgressFor(QStringLiteral("qwen3-asr-1.7b"), 30, 40);
+    QCOMPARE(modelProgSpy.count(), 2);
+    QCOMPARE(modelProgSpy.at(1).at(0).toString(), QStringLiteral("qwen3-asr-1.7b"));
+    QCOMPARE(modelProgSpy.at(1).at(1).toLongLong(), 30);
+    QCOMPARE(modelProgSpy.at(1).at(2).toLongLong(), 40);
+
+    // No viewStateChanged from either
+    QSignalSpy viewSpy(&controller, &OnboardingSetupController::viewStateChanged);
+    model.reportProgress(50, 100);
+    model.reportProgressFor(QStringLiteral("qwen3-asr-1.7b"), 60, 100);
+    QCOMPARE(viewSpy.count(), 0);
+}
+
+void TestOnboardingSetupController::externalDownloadSuccessRefreshesUI()
+{
+    // Regression (corr-5 req 3+5b): 1.7B succeeds, UI must refresh (model card
+    // shows downloaded), but onboarding's 0.6B install item is unaffected.
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    model.present = false;
+    model.selectedId = QStringLiteral("qwen3-asr-0.6b");
+    model.downloadingForId = QStringLiteral("qwen3-asr-1.7b");
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+
+    controller.start();
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+
+    QSignalSpy viewSpy(&controller, &OnboardingSetupController::viewStateChanged);
+
+    // External 1.7B succeeds — must trigger viewStateChanged
+    model.finishFor(QStringLiteral("qwen3-asr-1.7b"), true);
+    QVERIFY(viewSpy.count() >= 1);
+
+    // Onboarding's own model state unchanged
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+    // Onboarding's own model can still finish normally
+    model.finish(true);
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Succeeded);
+}
+
+void TestOnboardingSetupController::externalDownloadFailureRefreshesUI()
+{
+    // Regression (corr-5 req 3+5b+5d): 1.7B fails, UI must refresh (model card
+    // shows failure), but onboarding's 0.6B install item is unaffected.
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    model.present = false;
+    model.selectedId = QStringLiteral("qwen3-asr-0.6b");
+    model.downloadingForId = QStringLiteral("qwen3-asr-1.7b");
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+
+    controller.start();
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+
+    QSignalSpy viewSpy(&controller, &OnboardingSetupController::viewStateChanged);
+
+    // External 1.7B fails — must trigger viewStateChanged
+    model.finishFor(QStringLiteral("qwen3-asr-1.7b"), false,
+                    QStringLiteral("network error"));
+    QVERIFY(viewSpy.count() >= 1);
+
+    // Onboarding's own model state unchanged — not failed, still running
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+    // Onboarding's own model can still finish normally
+    model.finish(true);
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Succeeded);
+}
+
+
+void TestOnboardingSetupController::downloadDoesNotChangeSelection()
+{
+    // Regression (corr-7): 0.6B already downloaded+selected, click download 1.7B.
+    // Download launcher must be called, 0.6B selection must be preserved,
+    // model row must show Running state, and the controller must not
+    // short-circuit because of viewStateChanged reentry.
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    model.present = true;
+    model.presentModels.insert(QStringLiteral("qwen3-asr-0.6b"));
+    model.selectedId = QStringLiteral("qwen3-asr-0.6b");
+    model.modelChoicesData = QVariantList{
+        QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("qwen3-asr-0.6b")},
+            {QStringLiteral("downloaded"), true},
+            {QStringLiteral("selected"), true},
+        },
+        QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("qwen3-asr-1.7b")},
+            {QStringLiteral("downloaded"), false},
+            {QStringLiteral("selected"), false},
+        },
+    };
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+
+    QSignalSpy autoSelectSpy(&controller, &OnboardingSetupController::modelAutoSelected);
+
+    // beginModelDownload for 1.7B — must NOT change selectedId
+    QVERIFY(controller.beginModelDownload(QStringLiteral("qwen3-asr-1.7b")));
+    QCOMPARE(model.starts, 1);
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+    QCOMPARE(model.selectedId, QStringLiteral("qwen3-asr-0.6b"));
+
+    // Finish the 1.7B download — selection must stay on 0.6B
+    model.finishFor(QStringLiteral("qwen3-asr-1.7b"), true);
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Succeeded);
+    QCOMPARE(model.selectedId, QStringLiteral("qwen3-asr-0.6b"));
+    QCOMPARE(autoSelectSpy.count(), 0);
+}
+
+void TestOnboardingSetupController::downloadAutoSelectsWhenNoSelectedModel()
+{
+    // Regression (corr-7): no model is downloaded+selected yet.
+    // After a successful download, the newly downloaded model should be
+    // auto-selected.
+    QTemporaryDir dir;
+    OnboardingState state(dir.filePath(QStringLiteral("ui-state.ini")));
+    FakeModelSource model;
+    model.present = false;
+    model.selectedId = QStringLiteral("qwen3-asr-0.6b");
+    model.modelChoicesData = QVariantList{
+        QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("qwen3-asr-0.6b")},
+            {QStringLiteral("downloaded"), false},
+            {QStringLiteral("selected"), false},
+        },
+        QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("qwen3-asr-1.7b")},
+            {QStringLiteral("downloaded"), false},
+            {QStringLiteral("selected"), false},
+        },
+    };
+    FakeCommandRunner runner;
+    OnboardingSetupController controller(&model, &runner, &state);
+    finishInitialNotReady(runner);
+
+    QSignalSpy autoSelectSpy(&controller, &OnboardingSetupController::modelAutoSelected);
+
+    QVERIFY(controller.beginModelDownload(QStringLiteral("qwen3-asr-1.7b")));
+    QCOMPARE(model.starts, 1);
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Running);
+
+    // After 1.7B download succeeds, it should be auto-selected
+    // because no model was downloaded+selected before.
+    model.finishFor(QStringLiteral("qwen3-asr-1.7b"), true);
+    QCOMPARE(controller.itemState(SetupItem::Model), SetupItemState::Succeeded);
+    QCOMPARE(model.selectedId, QStringLiteral("qwen3-asr-1.7b"));
+    QCOMPARE(autoSelectSpy.count(), 1);
+    QCOMPARE(autoSelectSpy.takeFirst().at(0).toString(), QStringLiteral("qwen3-asr-1.7b"));
 }
 
 QTEST_GUILESS_MAIN(TestOnboardingSetupController)

@@ -579,6 +579,16 @@ int main(int argc, char **argv) {
         &modelSetupAdapter, &setupCommandRunner, &onboardingState);
     QObject::connect(&onboardingController, &OnboardingSetupController::setupComplete,
                      &app, [&controller] { controller.setVoiceUiEnabled(true); });
+    QObject::connect(&onboardingController, &OnboardingSetupController::modelAutoSelected,
+                     &app, [](const QString &modelId) {
+        auto *settings = echoflow::EchoFlowSettings::instance()->dsettings();
+        if (!settings)
+            return;
+        const auto option = settings->option(QStringLiteral("basic.model.model_name"));
+        if (option)
+            option->setValue(modelId);
+        echoflow::EchoFlowSettings::instance()->sync();
+    });
 
     bool shuttingDown = false;
     QMap<QString, QVariant> settingsBaseline;
