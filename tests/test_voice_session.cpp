@@ -855,7 +855,7 @@ private slots:
     void queuedCancellationStillPrecedesFinalIdle();
     void blurDuringTranscribingDiscardsFinishedText();
     void destructorWaitsForFinalization();
-    void partialAfterStopUpdatesPreeditUntilCancelled();
+    void partialAfterStopDoesNotRepublishDuringDrain();
     void unknownCommandReturnsError();
 };
 
@@ -1318,7 +1318,9 @@ void TestVoiceSession::finalPolishPreservesLatestActiveTail()
     QTRY_COMPARE(session.state(), SessionState::Idle);
     QVERIFY(ui.waitForMessage("IDLE"));
     QCOMPARE(committer.texts(), (std::vector<std::string>{"polished:first tail3"}));
-    QVERIFY(ui.waitForMessage("STREAM_TEXT polished:first tail3"));
+    const auto finalMessages = ui.messages();
+    QVERIFY(std::find(finalMessages.begin(), finalMessages.end(),
+                      "STREAM_TEXT polished:first tail3") == finalMessages.end());
     const auto versions = committer.preeditVersions();
     QVERIFY(!versions.empty());
     for (size_t i = 1; i < versions.size(); ++i) {
@@ -2843,9 +2845,10 @@ void TestVoiceSession::destructorWaitsForFinalization()
     QVERIFY(!pipeline.callback());
 }
 
-void TestVoiceSession::partialAfterStopUpdatesPreeditUntilCancelled()
+void TestVoiceSession::partialAfterStopDoesNotRepublishDuringDrain()
 {
     BlockingLivePipeline pipeline;
+    pipeline.result = "final complete transcript";
     FakeCommitter committer;
     FakeUi ui;
     auto session = makeLiveSession(pipeline, committer, ui);
@@ -2854,20 +2857,26 @@ void TestVoiceSession::partialAfterStopUpdatesPreeditUntilCancelled()
     session.handleCommand("CTRL_DOWN");
     const auto callback = pipeline.callback();
     QVERIFY(callback);
+    callback("live preview");
+    QCOMPARE(committer.preedits(), std::vector<std::string>{"live preview"});
+
     session.handleCommand("CTRL_DOWN");
     QVERIFY(pipeline.waitForFinishEntered());
     ui.clear();
+    const auto preeditsAtStop = committer.preedits();
 
-    callback("late text");
-    QCOMPARE(ui.messages().back(), std::string("STREAM_TEXT late text"));
-    QCOMPARE(committer.preedits(), std::vector<std::string>{"late text"});
-    session.handleCommand("CANCEL");
-    callback("cancelled text");
-    QCOMPARE(committer.preedits(), std::vector<std::string>{"late text"});
+    // The ASR worker may still publish while draining queued audio, but after
+    // STOP these revisions must not race the final COMMIT into the input app.
+    callback("late partial while draining");
+    QCOMPARE(committer.preedits(), preeditsAtStop);
+    const auto messagesDuringDrain = ui.messages();
+    QVERIFY(std::find(messagesDuringDrain.begin(), messagesDuringDrain.end(),
+                      "STREAM_TEXT late partial while draining") == messagesDuringDrain.end());
 
     pipeline.releaseFinish();
     QTRY_COMPARE(session.state(), SessionState::Idle);
     QVERIFY(ui.waitForMessage("IDLE"));
+    QCOMPARE(committer.texts(), (std::vector<std::string>{"final complete transcript"}));
 }
 
 void TestVoiceSession::unknownCommandReturnsError()

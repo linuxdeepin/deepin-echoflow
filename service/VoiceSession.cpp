@@ -724,7 +724,10 @@ std::string VoiceSession::startFinalization(bool recordingTimeout)
     }
 
     setAudioLevelAccepting(false);
-    setPartialTextAccepting(false, true);
+    // Keep the last preedit visible while ASR drains its backlog, but freeze it
+    // now. The final result is committed once after finish() returns; publishing
+    // drain-time revisions here can make some clients append the same text twice.
+    setPartialTextAccepting(false);
     if (recordingSource_ == RecordingSource::HandsFree) {
         try {
             committer_.finishHandsFreeRecording(generation);
@@ -776,7 +779,7 @@ void VoiceSession::finalize(std::uint64_t generation)
             log(std::string("asr transcribe failed: ") + e.what());
         }
     }
-    setPartialTextAccepting(false, true);
+    setPartialTextAccepting(false);
     if (recognitionFailed && partialCallbackState_) {
         std::lock_guard<std::mutex> lock(partialCallbackState_->mutex);
         text = partialCallbackState_->rawText;

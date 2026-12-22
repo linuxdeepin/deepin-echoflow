@@ -347,7 +347,7 @@ void TestUiNotifier::busyUiCannotBlockStopOrCancel()
     QVERIFY(!committer.polished.load());
     const auto started = std::chrono::steady_clock::now();
     QCOMPARE(session.handleCommand("STOP"), std::string("TRANSCRIBING"));
-    QTRY_VERIFY_WITH_TIMEOUT(committer.polished.load(), 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(committer.commits.load(), 1, 1000);
     QTRY_COMPARE_WITH_TIMEOUT(session.state(), SessionState::Idle, 1000);
     QVERIFY(std::chrono::steady_clock::now() - started < 1s);
     QCOMPARE(committer.commits.load(), 1);
