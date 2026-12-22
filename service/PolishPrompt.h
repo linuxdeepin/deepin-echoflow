@@ -43,6 +43,20 @@ int polishMaxTokens(const std::string& transcript);
 // Removes <think>...</think> blocks and surrounding whitespace.
 std::string cleanPolishedText(const std::string& text);
 
+// Restores a narrow set of explicit opening acknowledgments if the model
+// drops "嗯" while cleaning surrounding filler words.
+std::string preserveMeaningfulPolishAcknowledgment(const std::string& raw,
+    const std::string& polished);
+
+struct PolishValidation {
+    bool accepted = false;
+    std::string reason;
+};
+
+// Explains why an output is accepted or rejected. Rejected outputs fall back
+// to the raw transcript instead of being committed.
+PolishValidation validatePolish(const std::string& raw, const std::string& polished);
+
 // Rejects outputs that look like the model answered, translated, or dropped
 // most of the transcript instead of cleaning it up, so the raw transcript is
 // committed instead.

@@ -26,6 +26,7 @@
 
 #include "crispasr_chat.h"
 
+#include "ggml-backend.h"
 #include "llama.h"
 
 #include <algorithm>
@@ -48,12 +49,18 @@ namespace {
 
 // ---------------------------------------------------------------------------
 // Process-wide one-shot init for the llama backend. llama_backend_init
-// registers ggml ops + memory allocators globally; calling it twice is a
-// no-op but doing so under multi-session race is safer behind once_flag.
+// registers ggml ops + memory allocators globally. Runtime-dispatched builds
+// also keep the CPU backends in loadable modules, so load those before the
+// first model open; otherwise llama_model_load_from_file sees an empty
+// backend registry. Calling both functions twice is harmless, but serialize
+// them because backend registration is process-global.
 // ---------------------------------------------------------------------------
 std::once_flag g_llama_backend_init_flag;
 void ensure_llama_backend_init() {
-    std::call_once(g_llama_backend_init_flag, []() { llama_backend_init(); });
+    std::call_once(g_llama_backend_init_flag, []() {
+        llama_backend_init();
+        ggml_backend_load_all();
+    });
 }
 
 void set_err(crispasr_chat_error* err, int32_t code, const char* fmt, ...) {

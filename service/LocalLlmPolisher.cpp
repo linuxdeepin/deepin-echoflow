@@ -22,6 +22,7 @@ namespace {
 // System prompt, few-shot turns and a long dictation fit comfortably; a
 // larger window only costs KV memory.
 constexpr int kContextTokens = 2048;
+constexpr auto kModelReadyTimeout = std::chrono::seconds(60);
 
 // llama.cpp dumps every GGUF key and tensor at load; keep the service log
 // readable by passing only errors through.
@@ -56,19 +57,104 @@ LocalLlmPolisher::~LocalLlmPolisher()
     if (preloadThread_.joinable()) {
         preloadThread_.join();
     }
+    std::lock_guard<std::mutex> lock(modelMutex_);
     crispasr_chat_close(session_);
+    session_ = nullptr;
 }
 
 void LocalLlmPolisher::preload()
 {
-    if (preloadThread_.joinable()) {
-        return;
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        if (loadState_ != LoadState::NotStarted) {
+            return;
+        }
+        loadState_ = LoadState::Loading;
     }
-    preloadThread_ = std::thread([this] {
-        std::lock_guard<std::mutex> lock(mutex_);
-        ensureLoadedLocked();
-        warmUpLocked();
-    });
+
+    try {
+        preloadThread_ = std::thread([this] {
+            bool loaded = false;
+            std::string error;
+            try {
+                {
+                    std::lock_guard<std::mutex> lock(modelMutex_);
+                    ensureLoadedLocked();
+                    warmUpLocked();
+                    loaded = session_ != nullptr;
+                    error = loadError_;
+                }
+            } catch (const std::exception& exception) {
+                error = exception.what();
+                log(std::string("polish preload failed: ") + error);
+            } catch (...) {
+                error = "unknown preload failure";
+                log("polish preload failed: unknown error");
+            }
+
+            {
+                std::lock_guard<std::mutex> lock(stateMutex_);
+                // A readiness timeout is terminal for this polisher. The
+                // native load cannot be interrupted safely, but a late result
+                // must not reactivate a session after callers fell back to raw.
+                if (loadState_ == LoadState::Loading) {
+                    loadState_ = loaded ? LoadState::Ready : LoadState::Failed;
+                    stateError_ = std::move(error);
+                }
+            }
+            readyCondition_.notify_all();
+        });
+    } catch (const std::exception& error) {
+        const std::string failure = std::string("could not start preload thread: ") + error.what();
+        {
+            std::lock_guard<std::mutex> lock(stateMutex_);
+            loadState_ = LoadState::Failed;
+            stateError_ = failure;
+        }
+        log("polish preload failed: " + failure);
+        readyCondition_.notify_all();
+    } catch (...) {
+        const std::string failure = "could not start preload thread: unknown error";
+        {
+            std::lock_guard<std::mutex> lock(stateMutex_);
+            loadState_ = LoadState::Failed;
+            stateError_ = failure;
+        }
+        log("polish preload failed: " + failure);
+        readyCondition_.notify_all();
+    }
+}
+
+void LocalLlmPolisher::waitUntilReady(const std::function<bool()>& shouldAbort)
+{
+    preload();
+    std::unique_lock<std::mutex> lock(stateMutex_);
+    const auto deadline = std::chrono::steady_clock::now() + kModelReadyTimeout;
+    while (loadState_ == LoadState::Loading) {
+        if (shouldAbort && shouldAbort()) {
+            throw std::runtime_error("aborted");
+        }
+        if (readyCondition_.wait_until(lock, deadline) == std::cv_status::timeout &&
+            loadState_ == LoadState::Loading) {
+            loadState_ = LoadState::Failed;
+            stateError_ = "model readiness timed out after " +
+                std::to_string(kModelReadyTimeout.count()) + " seconds";
+            log("polish model unavailable: " + stateError_);
+            readyCondition_.notify_all();
+            break;
+        }
+    }
+    if (shouldAbort && shouldAbort()) {
+        throw std::runtime_error("aborted");
+    }
+    // Failed is returned as a state rather than thrown here so streaming
+    // callers can detect it and stop retrying every queued text piece.
+}
+
+bool LocalLlmPolisher::isPermanentlyUnavailable() const
+{
+    std::lock_guard<std::mutex> lock(stateMutex_);
+    return loadState_ == LoadState::Failed;
 }
 
 void LocalLlmPolisher::ensureLoadedLocked()
@@ -135,8 +221,15 @@ bool LocalLlmPolisher::continueGeneration(void* user)
 std::string LocalLlmPolisher::polish(const std::string& text,
     const std::function<bool()>& shouldAbort)
 {
+    waitUntilReady(shouldAbort);
     if (shouldAbort && shouldAbort()) throw std::runtime_error("aborted");
-    std::lock_guard<std::mutex> lock(mutex_);
+    {
+        std::lock_guard<std::mutex> stateLock(stateMutex_);
+        if (loadState_ == LoadState::Failed) {
+            throw std::runtime_error("polish model unavailable: " + stateError_);
+        }
+    }
+    std::lock_guard<std::mutex> lock(modelMutex_);
     if (shouldAbort && shouldAbort()) throw std::runtime_error("aborted");
     ensureLoadedLocked();
     if (shouldAbort && shouldAbort()) throw std::runtime_error("aborted");
@@ -189,9 +282,12 @@ std::string LocalLlmPolisher::polish(const std::string& text,
                 std::to_string(chunks.size()) + "]: " + raw);
         }
 
-        const std::string polished = cleanPolishedText(raw);
-        if (!isPlausiblePolish(chunk, polished)) {
-            log("polish chunk rejected, keeping raw text: " + chunk.substr(0, 24));
+        const std::string cleaned = cleanPolishedText(raw);
+        const std::string polished = preserveMeaningfulPolishAcknowledgment(chunk, cleaned);
+        const auto validation = validatePolish(chunk, polished);
+        if (!validation.accepted) {
+            log("polish chunk rejected (" + validation.reason + "), keeping raw text: "
+                + chunk.substr(0, 24));
             joined += chunk;
         } else {
             joined += polished;

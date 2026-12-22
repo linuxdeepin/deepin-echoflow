@@ -13,6 +13,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace echoflow;
@@ -48,6 +49,31 @@ public:
     {
         std::unique_lock<std::mutex> lock(mutex);
         return ready.wait_for(lock, 1s, [&] { return forYield ? yielded > 0 : entered > 0; });
+    }
+};
+
+
+class ReadinessPolisher : public ITextPolisher {
+public:
+    std::chrono::milliseconds readyDelay{0};
+    bool unavailable = false;
+    int readinessChecks = 0;
+    int polishCalls = 0;
+
+    void waitUntilReady(const std::function<bool()>& aborted) override
+    {
+        ++readinessChecks;
+        const auto deadline = std::chrono::steady_clock::now() + readyDelay;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (aborted && aborted()) throw std::runtime_error("aborted");
+            std::this_thread::sleep_for(1ms);
+        }
+    }
+    bool isPermanentlyUnavailable() const override { return unavailable; }
+    std::string polish(const std::string& text, const std::function<bool()>&) override
+    {
+        ++polishCalls;
+        return "P(" + text + ")";
     }
 };
 
@@ -98,7 +124,8 @@ public:
 class TestStreamingTextPolisher : public QObject {
     Q_OBJECT
 private slots:
-    void confirmedTextStartsBeforeFinish();
+    void completedSentencePolishesBeforeFinish();
+    void unfinishedSentenceWaitsUntilFinish();
     void recognitionBusyDefersQueuedPolish();
     void cancelledDeferredPolishDoesNotLeakIntoNextSession();
     void interruptedPolishIsRetried();
@@ -109,10 +136,12 @@ private slots:
     void timeoutKeepsCompletedEditsAndRawTail();
     void cancelDoesNotWaitForUncooperativeModel();
     void lateResultsDoNotCrossSessions();
-    void changedConfirmedPrefixFallsBackToRaw();
+    void changedConfirmedPrefixRepolishesFinalText();
     void whitespaceIsPreserved();
     void failuresAndEmptyResultsFallBack();
-    void queueOverflowRetainsEveryRawPiece();
+    void waitsForModelReadinessBeforePolishing();
+    void permanentlyUnavailableModelFallsBackWithoutGeneration();
+    void processesAllCompletedSentencesWithoutQueueCap();
     void realModelRespectsFinishWaitWhenAvailable();
     void realModelPublishesEditedSegmentWhenAvailable();
 };
@@ -123,14 +152,14 @@ void TestStreamingTextPolisher::recognitionBusyDefersQueuedPolish()
     StreamingTextPolisher worker(model);
     worker.start();
     worker.setRecognitionBusy(true);
-    worker.appendConfirmed("first");
+    worker.appendConfirmed("first。");
     QTest::qWait(30);
     {
         std::lock_guard<std::mutex> lock(model.mutex);
         QVERIFY(model.inputs.empty());
     }
     worker.setRecognitionBusy(false);
-    QCOMPARE(worker.finish("first second", 1s), std::string("P(first) P(second)"));
+    QCOMPARE(worker.finish("first。 second", 1s), std::string("P(first。) P(second)"));
 }
 
 void TestStreamingTextPolisher::cancelledDeferredPolishDoesNotLeakIntoNextSession()
@@ -139,14 +168,14 @@ void TestStreamingTextPolisher::cancelledDeferredPolishDoesNotLeakIntoNextSessio
     StreamingTextPolisher worker(model);
     worker.start();
     worker.setRecognitionBusy(true);
-    worker.appendConfirmed("old");
+    worker.appendConfirmed("old。");
     worker.cancel();
     worker.start();
-    worker.appendConfirmed("new");
+    worker.appendConfirmed("new。");
     worker.setRecognitionBusy(false);
-    QCOMPARE(worker.finish("new", 1s), std::string("P(new)"));
+    QCOMPARE(worker.finish("new。", 1s), std::string("P(new。)"));
     std::lock_guard<std::mutex> lock(model.mutex);
-    QCOMPARE(model.inputs, (std::vector<std::string>{"new"}));
+    QCOMPARE(model.inputs, (std::vector<std::string>{"new。"}));
 }
 
 void TestStreamingTextPolisher::interruptedPolishIsRetried()
@@ -154,13 +183,13 @@ void TestStreamingTextPolisher::interruptedPolishIsRetried()
     YieldingPolisher model;
     StreamingTextPolisher worker(model);
     worker.start();
-    worker.appendConfirmed("first");
+    worker.appendConfirmed("first。");
     QVERIFY(model.wait(false));
     worker.setRecognitionBusy(true);
     QVERIFY(model.wait(true));
-    worker.appendConfirmed("first second");
+    worker.appendConfirmed("first。second。");
     worker.setRecognitionBusy(false);
-    QCOMPARE(worker.finish("first second", 1s), std::string("P(first) P(second)"));
+    QCOMPARE(worker.finish("first。second。", 1s), std::string("P(first。)P(second。)"));
     std::lock_guard<std::mutex> lock(model.mutex);
     QCOMPARE(model.entered, 3);
 }
@@ -168,33 +197,45 @@ void TestStreamingTextPolisher::interruptedPolishIsRetried()
 void TestStreamingTextPolisher::briefRecognitionInvalidatesUncooperativeResult()
 {
     ControlledPolisher model;
-    model.blocked = "first";
+    model.blocked = "first。";
     std::atomic<int> updates{0};
     StreamingTextPolisher worker(model, [&](std::uint64_t, const std::string&, const std::string&) {
         ++updates;
     });
     ScopeExit release{[&] { model.release(); }};
     worker.start();
-    worker.appendConfirmed("first");
-    QVERIFY(model.waitForInput("first"));
+    worker.appendConfirmed("first。");
+    QVERIFY(model.waitForInput("first。"));
     worker.setRecognitionBusy(true);
     worker.setRecognitionBusy(false);
     model.release();
-    QCOMPARE(worker.finish("first", 1s), std::string("P(first)"));
+    QCOMPARE(worker.finish("first。", 1s), std::string("P(first。)"));
     std::lock_guard<std::mutex> lock(model.mutex);
     QCOMPARE(model.inputs.size(), size_t(2));
     QVERIFY(updates.load() <= 1);
 }
 
-void TestStreamingTextPolisher::confirmedTextStartsBeforeFinish()
+void TestStreamingTextPolisher::completedSentencePolishesBeforeFinish()
 {
     ControlledPolisher model;
     StreamingTextPolisher worker(model);
     worker.start();
-    worker.appendConfirmed("first");
-    QVERIFY(model.waitForInput("first"));
-    QCOMPARE(worker.finish("first"), std::string("P(first)"));
-    QCOMPARE(model.inputs.size(), size_t(1));
+    worker.appendConfirmed("first。");
+    QVERIFY(model.waitForInput("first。"));
+    QCOMPARE(worker.finish("first。"), std::string("P(first。)"));
+    QCOMPARE(model.inputs, (std::vector<std::string>{"first。"}));
+}
+
+void TestStreamingTextPolisher::unfinishedSentenceWaitsUntilFinish()
+{
+    ControlledPolisher model;
+    StreamingTextPolisher worker(model);
+    worker.start();
+    worker.appendConfirmed("first unfinished");
+    QTest::qWait(30);
+    QVERIFY(model.inputs.empty());
+    QCOMPARE(worker.finish("first unfinished"), std::string("P(first unfinished)"));
+    QCOMPARE(model.inputs, (std::vector<std::string>{"first unfinished"}));
 }
 
 void TestStreamingTextPolisher::updatesCarrySessionAndRawPrefix()
@@ -211,32 +252,37 @@ void TestStreamingTextPolisher::updatesCarrySessionAndRawPrefix()
             changed.notify_all();
         });
     const auto first = worker.start();
-    worker.appendConfirmed("first");
+    worker.appendConfirmed("first。 unfinished");
     {
         std::unique_lock<std::mutex> lock(mutex);
         QVERIFY(changed.wait_for(lock, 1s, [&] { return updates.size() == 1; }));
         QCOMPARE(updates.back().id, first);
-        QCOMPARE(updates.back().raw, std::string("first"));
-        QCOMPARE(updates.back().polished, std::string("P(first)"));
+        QCOMPARE(updates.back().raw, std::string("first。 unfinished"));
+        QCOMPARE(updates.back().polished, std::string("P(first。) unfinished"));
     }
-    QCOMPARE(worker.finish("first"), std::string("P(first)"));
+    QCOMPARE(worker.finish("first。 unfinished"), std::string("P(first。) P(unfinished)"));
     const auto second = worker.start();
     QVERIFY(second != first);
-    worker.appendConfirmed("new");
+    worker.appendConfirmed("new。 tail");
     {
         std::unique_lock<std::mutex> lock(mutex);
-        QVERIFY(changed.wait_for(lock, 1s, [&] { return updates.size() == 2; }));
-        QCOMPARE(updates.back().id, second);
-        QCOMPARE(updates.back().raw, std::string("new"));
-        QCOMPARE(updates.back().polished, std::string("P(new)"));
+        QVERIFY(changed.wait_for(lock, 1s, [&] {
+            return std::any_of(updates.begin(), updates.end(),
+                [&](const Update& update) { return update.id == second; });
+        }));
+        const auto update = std::find_if(updates.rbegin(), updates.rend(),
+            [&](const Update& item) { return item.id == second; });
+        QVERIFY(update != updates.rend());
+        QCOMPARE(update->raw, std::string("new。 tail"));
+        QCOMPARE(update->polished, std::string("P(new。) tail"));
     }
-    QCOMPARE(worker.finish("new"), std::string("P(new)"));
+    QCOMPARE(worker.finish("new。 tail"), std::string("P(new。) P(tail)"));
 }
 
 void TestStreamingTextPolisher::cancelledCompletionDoesNotPublish()
 {
     ControlledPolisher model;
-    model.blocked = "old";
+    model.blocked = "old。";
     std::mutex mutex;
     std::condition_variable changed;
     std::vector<std::uint64_t> delivered;
@@ -248,11 +294,11 @@ void TestStreamingTextPolisher::cancelledCompletionDoesNotPublish()
         });
     ScopeExit release{[&] { model.release(); }};
     const auto oldSession = worker.start();
-    worker.appendConfirmed("old");
-    QVERIFY(model.waitForInput("old"));
+    worker.appendConfirmed("old。");
+    QVERIFY(model.waitForInput("old。"));
     worker.cancel();
     const auto newSession = worker.start();
-    worker.appendConfirmed("new");
+    worker.appendConfirmed("new。");
     model.release();
     {
         std::unique_lock<std::mutex> lock(mutex);
@@ -260,7 +306,7 @@ void TestStreamingTextPolisher::cancelledCompletionDoesNotPublish()
         QVERIFY(std::find(delivered.begin(), delivered.end(), oldSession) == delivered.end());
         QCOMPARE(delivered.back(), newSession);
     }
-    QCOMPARE(worker.finish("new"), std::string("P(new)"));
+    QCOMPARE(worker.finish("new。"), std::string("P(new。)"));
 }
 
 void TestStreamingTextPolisher::completedPiecesAreReusedAndOnlyTailIsQueued()
@@ -268,12 +314,13 @@ void TestStreamingTextPolisher::completedPiecesAreReusedAndOnlyTailIsQueued()
     ControlledPolisher model;
     StreamingTextPolisher worker(model);
     worker.start();
-    worker.appendConfirmed("first");
+    worker.appendConfirmed("first。");
     QVERIFY(model.waitForReturned(1));
-    worker.appendConfirmed("first second");
+    worker.appendConfirmed("first。 second。");
     QVERIFY(model.waitForReturned(2));
-    QCOMPARE(worker.finish("first second tail"), std::string("P(first) P(second) P(tail)"));
-    QCOMPARE(model.inputs, (std::vector<std::string>{"first", "second", "tail"}));
+    QCOMPARE(worker.finish("first。 second。 tail"),
+        std::string("P(first。) P(second。) P(tail)"));
+    QCOMPARE(model.inputs, (std::vector<std::string>{"first。", "second。", "tail"}));
 }
 
 void TestStreamingTextPolisher::timeoutKeepsCompletedEditsAndRawTail()
@@ -283,13 +330,13 @@ void TestStreamingTextPolisher::timeoutKeepsCompletedEditsAndRawTail()
     StreamingTextPolisher worker(model);
     ScopeExit release{[&] { model.release(); }};
     worker.start();
-    worker.appendConfirmed("first");
+    worker.appendConfirmed("first。");
     QVERIFY(model.waitForReturned(1));
-    worker.appendConfirmed("first tail");
-    QVERIFY(model.waitForInput("tail"));
+    worker.appendConfirmed("first。 tail");
+    QTest::qWait(30);
     const auto started = std::chrono::steady_clock::now();
     bool timedOut = false;
-    QCOMPARE(worker.finish("first tail", 25ms, &timedOut), std::string("P(first) tail"));
+    QCOMPARE(worker.finish("first。 tail", 25ms, &timedOut), std::string("P(first。) tail"));
     QVERIFY(timedOut);
     QVERIFY(std::chrono::steady_clock::now() - started < 500ms);
 }
@@ -297,42 +344,43 @@ void TestStreamingTextPolisher::timeoutKeepsCompletedEditsAndRawTail()
 void TestStreamingTextPolisher::cancelDoesNotWaitForUncooperativeModel()
 {
     ControlledPolisher model;
-    model.blocked = "blocked";
+    model.blocked = "blocked。";
     StreamingTextPolisher worker(model);
     ScopeExit release{[&] { model.release(); }};
     worker.start();
-    worker.appendConfirmed("blocked");
-    QVERIFY(model.waitForInput("blocked"));
+    worker.appendConfirmed("blocked。");
+    QVERIFY(model.waitForInput("blocked。"));
     const auto started = std::chrono::steady_clock::now();
     worker.cancel();
-    QCOMPARE(worker.finish("blocked"), std::string("blocked"));
+    QCOMPARE(worker.finish("blocked。"), std::string("blocked。"));
     QVERIFY(std::chrono::steady_clock::now() - started < 500ms);
 }
 
 void TestStreamingTextPolisher::lateResultsDoNotCrossSessions()
 {
     ControlledPolisher model;
-    model.blocked = "old";
+    model.blocked = "old。";
     StreamingTextPolisher worker(model);
     ScopeExit release{[&] { model.release(); }};
     worker.start();
-    worker.appendConfirmed("old");
-    QVERIFY(model.waitForInput("old"));
-    QCOMPARE(worker.finish("old", 1ms), std::string("old"));
+    worker.appendConfirmed("old。");
+    QVERIFY(model.waitForInput("old。"));
+    QCOMPARE(worker.finish("old。", 1ms), std::string("old。"));
     worker.start();
-    worker.appendConfirmed("new");
+    worker.appendConfirmed("new。");
     model.release();
-    QCOMPARE(worker.finish("new", 1s), std::string("P(new)"));
+    QCOMPARE(worker.finish("new。", 1s), std::string("P(new。)"));
 }
 
-void TestStreamingTextPolisher::changedConfirmedPrefixFallsBackToRaw()
+void TestStreamingTextPolisher::changedConfirmedPrefixRepolishesFinalText()
 {
     ControlledPolisher model;
     StreamingTextPolisher worker(model);
     worker.start();
-    worker.appendConfirmed("first");
+    worker.appendConfirmed("first。");
     QVERIFY(model.waitForReturned(1));
-    QCOMPARE(worker.finish("changed"), std::string("changed"));
+    QCOMPARE(worker.finish("changed。"), std::string("P(changed。)"));
+    QCOMPARE(model.inputs, (std::vector<std::string>{"first。", "changed。"}));
 }
 
 void TestStreamingTextPolisher::whitespaceIsPreserved()
@@ -340,8 +388,8 @@ void TestStreamingTextPolisher::whitespaceIsPreserved()
     ControlledPolisher model;
     StreamingTextPolisher worker(model);
     worker.start();
-    worker.appendConfirmed("  first ");
-    QCOMPARE(worker.finish("  first second\n"), std::string("  P(first) P(second)\n"));
+    worker.appendConfirmed("  first。 ");
+    QCOMPARE(worker.finish("  first。 second\n"), std::string("  P(first。) P(second)\n"));
 }
 
 void TestStreamingTextPolisher::failuresAndEmptyResultsFallBack()
@@ -356,22 +404,53 @@ void TestStreamingTextPolisher::failuresAndEmptyResultsFallBack()
     }
 }
 
-void TestStreamingTextPolisher::queueOverflowRetainsEveryRawPiece()
+void TestStreamingTextPolisher::waitsForModelReadinessBeforePolishing()
+{
+    ReadinessPolisher model;
+    model.readyDelay = 30ms;
+    StreamingTextPolisher worker(model);
+    worker.start();
+    worker.appendConfirmed("raw");
+    QCOMPARE(worker.finish("raw", 1s), std::string("P(raw)"));
+    QCOMPARE(model.readinessChecks, 1);
+    QCOMPARE(model.polishCalls, 1);
+}
+
+void TestStreamingTextPolisher::permanentlyUnavailableModelFallsBackWithoutGeneration()
+{
+    ReadinessPolisher model;
+    model.unavailable = true;
+    StreamingTextPolisher worker(model);
+    worker.start();
+    worker.appendConfirmed("raw");
+    QCOMPARE(worker.finish("raw", 1s), std::string("raw"));
+    QCOMPARE(model.readinessChecks, 1);
+    QCOMPARE(model.polishCalls, 0);
+}
+
+void TestStreamingTextPolisher::processesAllCompletedSentencesWithoutQueueCap()
 {
     ControlledPolisher model;
-    model.blocked = "blocked";
     StreamingTextPolisher worker(model);
-    ScopeExit release{[&] { model.release(); }};
     worker.start();
-    std::string raw = "blocked";
-    worker.appendConfirmed(raw);
-    QVERIFY(model.waitForInput("blocked"));
+    worker.setRecognitionBusy(true);
+    std::string raw;
+    std::string expected;
+    std::vector<std::string> inputs;
     for (int i = 0; i < 20; ++i) {
-        raw += " word" + std::to_string(i);
+        const std::string sentence = "word" + std::to_string(i) + "。";
+        if (!raw.empty()) {
+            raw += " ";
+            expected += " ";
+        }
+        raw += sentence;
+        expected += "P(" + sentence + ")";
+        inputs.push_back(sentence);
         worker.appendConfirmed(raw);
     }
-    QCOMPARE(worker.finish(raw, 1ms), raw);
-    QCOMPARE(model.inputs.size(), size_t(1));
+    worker.setRecognitionBusy(false);
+    QCOMPARE(worker.finish(raw, 2s), expected);
+    QCOMPARE(model.inputs, inputs);
 }
 
 void TestStreamingTextPolisher::realModelRespectsFinishWaitWhenAvailable()

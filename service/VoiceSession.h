@@ -44,8 +44,8 @@ public:
     ~VoiceSession();
 
     // Optional; must be set before the first command and outlive this session.
-    // Confirmed segments are polished in the background; pending work has a
-    // bounded five-minute wait at finish, then falls back to its raw text.
+    // The final recognized transcript is polished after recording finishes;
+    // pending work has a bounded five-minute wait, then falls back to raw text.
     void setTextPolisher(ITextPolisher* polisher);
 
     std::string handleCommand(const std::string& command);

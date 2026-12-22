@@ -405,9 +405,6 @@ void VoiceSession::setTextPolisher(ITextPolisher* polisher)
         livePipeline_->setRecognitionBusyCallback([weak](bool busy) {
             if (const auto worker = weak.lock()) worker->setRecognitionBusy(busy);
         });
-        livePipeline_->setConfirmedTextCallback([weak](const std::string& text) {
-            if (const auto worker = weak.lock()) worker->appendConfirmed(text);
-        });
     }
 }
 

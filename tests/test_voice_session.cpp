@@ -792,10 +792,10 @@ private slots:
     void transcribeExceptionReturnsToIdle();
     void polisherRewritesTextBeforeCommit();
     void polisherFailureCommitsRawText();
-    void liveConfirmedSegmentsPolishDuringRecording();
-    void polishedPreviewPreservesLatestActiveTail();
+    void livePolishWaitsForFinalTranscript();
+    void finalPolishPreservesLatestActiveTail();
     void latePolishDoesNotCrossRecordingSessions();
-    void futureConfirmationDoesNotRevertPolishedPrefix();
+    void futureConfirmationsDoNotStartPolishDuringRecording();
     void livePolishTimeoutCommitsRawWithoutWaitingForModel();
     void polishTimeoutIsNotReportedWhenCommitFails();
     void recordingAndPolishTimeoutsAreBothReported();
@@ -1268,7 +1268,7 @@ void TestVoiceSession::polisherFailureCommitsRawText()
     QCOMPARE(committer.texts(), std::vector<std::string> { "离线语音输入" });
 }
 
-void TestVoiceSession::liveConfirmedSegmentsPolishDuringRecording()
+void TestVoiceSession::livePolishWaitsForFinalTranscript()
 {
     FakeLivePipeline pipeline;
     FakeCommitter committer;
@@ -1282,43 +1282,43 @@ void TestVoiceSession::liveConfirmedSegmentsPolishDuringRecording()
     QTest::qWait(30);
     QVERIFY(polisher.inputs().empty());
     pipeline.busy(false);
-    QVERIFY(polisher.waitForEntered());
-    QCOMPARE(session.state(), SessionState::Recording);
     pipeline.confirm("first second");
-    QTRY_COMPARE(polisher.inputs().size(), size_t(2));
+    QTest::qWait(30);
+    QVERIFY(polisher.inputs().empty());
+
     pipeline.result = "first second tail";
     session.handleCommand("STOP");
     QTRY_COMPARE(session.state(), SessionState::Idle);
     QVERIFY(ui.waitForMessage("IDLE"));
-    QCOMPARE(polisher.inputs(), (std::vector<std::string>{"first", "second", "tail"}));
-    QCOMPARE(committer.texts(), (std::vector<std::string>{"polished:first polished:second polished:tail"}));
+    QCOMPARE(polisher.inputs(), (std::vector<std::string>{"first second tail"}));
+    QCOMPARE(committer.texts(), (std::vector<std::string>{"polished:first second tail"}));
 }
 
-void TestVoiceSession::polishedPreviewPreservesLatestActiveTail()
+void TestVoiceSession::finalPolishPreservesLatestActiveTail()
 {
     FakeLivePipeline pipeline;
     FakeCommitter committer;
     FakeUi ui;
     GatedPolisher polisher;
-    auto session = makeLiveSession(pipeline, committer, ui);
+    auto session = makeLiveSession(pipeline, committer, ui, 1s);
     ScopeExit release{[&] { polisher.release(); }};
     session.setTextPolisher(&polisher);
     session.handleCommand("START");
     const auto callback = pipeline.callback();
     callback("first tail1");
     pipeline.confirm("first");
-    QVERIFY(polisher.waitForEntered());
     callback("first tail2");
-    polisher.release();
-    QTRY_VERIFY(committer.preedits().back() == "polished:first tail2");
-    QVERIFY(ui.waitForMessage("STREAM_TEXT polished:first tail2"));
     callback("first tail3");
-    QCOMPARE(committer.preedits().back(), std::string("polished:first tail3"));
     pipeline.result = "first tail3";
     session.handleCommand("STOP");
+    QVERIFY(polisher.waitForEntered());
+    QCOMPARE(polisher.inputs(), (std::vector<std::string>{"first tail3"}));
+    QCOMPARE(committer.preedits().back(), std::string("first tail3"));
+    polisher.release();
     QTRY_COMPARE(session.state(), SessionState::Idle);
     QVERIFY(ui.waitForMessage("IDLE"));
-    QCOMPARE(committer.texts(), (std::vector<std::string>{"polished:first polished:tail3"}));
+    QCOMPARE(committer.texts(), (std::vector<std::string>{"polished:first tail3"}));
+    QVERIFY(ui.waitForMessage("STREAM_TEXT polished:first tail3"));
     const auto versions = committer.preeditVersions();
     QVERIFY(!versions.empty());
     for (size_t i = 1; i < versions.size(); ++i) {
@@ -1336,32 +1336,35 @@ void TestVoiceSession::latePolishDoesNotCrossRecordingSessions()
     FakeCommitter committer;
     FakeUi ui;
     GatedPolisher polisher;
-    auto session = makeLiveSession(pipeline, committer, ui);
+    auto session = makeLiveSession(pipeline, committer, ui, 1s);
     ScopeExit release{[&] { polisher.release(); }};
     session.setTextPolisher(&polisher);
     session.handleCommand("START");
     pipeline.callback()("old tail");
-    pipeline.confirm("old");
+    pipeline.result = "old tail";
+    session.handleCommand("STOP");
     QVERIFY(polisher.waitForEntered());
-    session.handleCommand("CANCEL");
+    QCOMPARE(polisher.inputs(), (std::vector<std::string>{"old tail"}));
+    QCOMPARE(QString::fromStdString(session.handleCommand("CANCEL")), QStringLiteral("CANCELLED"));
+    QTRY_COMPARE(session.state(), SessionState::Idle);
+
     const size_t beforeNewSession = committer.preedits().size();
+    pipeline.result = "new active";
     session.handleCommand("START");
     pipeline.callback()("new active");
-    pipeline.confirm("new");
+    session.handleCommand("STOP");
     polisher.release();
-    QTRY_VERIFY(committer.preedits().back() == "polished:new active");
+    QTRY_COMPARE(session.state(), SessionState::Idle);
+    QVERIFY(ui.waitForMessage("IDLE"));
+    QCOMPARE(polisher.inputs(), (std::vector<std::string>{"old tail", "new active"}));
+    QCOMPARE(committer.texts(), (std::vector<std::string>{"polished:new active"}));
     const auto previews = committer.preedits();
     for (size_t i = beforeNewSession; i < previews.size(); ++i) {
         QVERIFY(previews[i].find("old") == std::string::npos);
     }
-    pipeline.result = "new active";
-    session.handleCommand("STOP");
-    QTRY_COMPARE(session.state(), SessionState::Idle);
-    QVERIFY(ui.waitForMessage("IDLE"));
-    QCOMPARE(committer.texts(), (std::vector<std::string>{"polished:new polished:active"}));
 }
 
-void TestVoiceSession::futureConfirmationDoesNotRevertPolishedPrefix()
+void TestVoiceSession::futureConfirmationsDoNotStartPolishDuringRecording()
 {
     FakeLivePipeline pipeline;
     FakeCommitter committer;
@@ -1373,16 +1376,19 @@ void TestVoiceSession::futureConfirmationDoesNotRevertPolishedPrefix()
     const auto callback = pipeline.callback();
     callback("first mid");
     pipeline.confirm("first");
-    QTRY_VERIFY(committer.preedits().back() == "polished:first mid");
     pipeline.confirm("first second");
     pipeline.confirm("first second third");
-    // The single polish worker delivers the second snapshot before starting
-    // the third job. ASR's displayed tail still precedes both confirmations.
-    QTRY_COMPARE(polisher.inputs().size(), size_t(3));
-    QCOMPARE(committer.preedits().back(), std::string("polished:first mid"));
+    QTest::qWait(30);
+    QVERIFY(polisher.inputs().empty());
+    QCOMPARE(committer.preedits().back(), std::string("first mid"));
+
     callback("first second third tail");
-    QTRY_VERIFY(committer.preedits().back() == "polished:first polished:second polished:third tail");
-    session.handleCommand("CANCEL");
+    pipeline.result = "first second third tail";
+    session.handleCommand("STOP");
+    QTRY_COMPARE(session.state(), SessionState::Idle);
+    QVERIFY(ui.waitForMessage("IDLE"));
+    QCOMPARE(polisher.inputs(), (std::vector<std::string>{"first second third tail"}));
+    QCOMPARE(committer.texts(), (std::vector<std::string>{"polished:first second third tail"}));
 }
 
 void TestVoiceSession::livePolishTimeoutCommitsRawWithoutWaitingForModel()
@@ -1420,10 +1426,10 @@ void TestVoiceSession::livePolishTimeoutCommitsRawWithoutWaitingForModel()
     ScopeExit release{[&] { polisher.release(); }};
     session.setTextPolisher(&polisher);
     session.handleCommand("START");
-    pipeline.confirm("blocked");
-    QVERIFY(polisher.waitForEntered());
+    pipeline.result = "blocked";
     const auto started = std::chrono::steady_clock::now();
     session.handleCommand("STOP");
+    QVERIFY(polisher.waitForEntered());
     QTRY_COMPARE_WITH_TIMEOUT(session.state(), SessionState::Idle, 2500);
     QVERIFY(std::chrono::steady_clock::now() - started < 2500ms);
     QVERIFY(ui.waitForMessage("POLISH_TIMEOUT"));
@@ -1480,10 +1486,9 @@ void TestVoiceSession::polishTimeoutIsNotReportedWhenCommitFails()
     ScopeExit release{[&] { polisher.release(); }};
     session.setTextPolisher(&polisher);
     session.handleCommand("START");
-    pipeline.confirm("text");
-    QVERIFY(polisher.waitForEntered());
 
     session.handleCommand("STOP");
+    QVERIFY(polisher.waitForEntered());
     QTRY_COMPARE_WITH_TIMEOUT(session.state(), SessionState::Idle, 2500);
     QVERIFY(ui.waitForMessage("IDLE"));
     const auto messages = ui.messages();
@@ -1526,7 +1531,6 @@ void TestVoiceSession::recordingAndPolishTimeoutsAreBothReported()
     ScopeExit release{[&] { polisher.release(); }};
     session.setTextPolisher(&polisher);
     session.handleCommand("START");
-    pipeline.confirm("text");
     QVERIFY(polisher.waitForEntered());
 
     QTRY_COMPARE_WITH_TIMEOUT(session.state(), SessionState::Idle, 3000);
