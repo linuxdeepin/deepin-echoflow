@@ -11,8 +11,27 @@
 
 namespace echoflow {
 namespace {
-constexpr size_t kMaxPendingPieces = 8;
-constexpr auto kPieceTimeout = std::chrono::seconds(5);
+constexpr auto kPieceTimeout = std::chrono::seconds(30);
+
+std::size_t completedSentencePrefix(const std::string& text)
+{
+    std::size_t boundary = 0;
+    const char* const kSentenceMarks[] = {"。", "！", "？", "；", ".", "!", "?", ";", "\n"};
+    for (const char* mark : kSentenceMarks) {
+        const std::size_t length = std::char_traits<char>::length(mark);
+        std::size_t pos = 0;
+        while ((pos = text.find(mark, pos)) != std::string::npos) {
+            std::size_t end = pos + length;
+            while (end < text.size() && (text[end] == ' ' || text[end] == '\t' ||
+                                          text[end] == '\r' || text[end] == '\n')) {
+                ++end;
+            }
+            boundary = std::max(boundary, end);
+            pos += length;
+        }
+    }
+    return boundary;
+}
 }
 
 StreamingTextPolisher::StreamingTextPolisher(ITextPolisher& polisher, Update update)
@@ -44,36 +63,57 @@ std::uint64_t StreamingTextPolisher::start()
     return session_->id;
 }
 
-void StreamingTextPolisher::appendLocked(const std::string& text)
+void StreamingTextPolisher::queueThroughLocked(std::size_t end)
 {
-    if (!session_ || session_->sealed || session_->abort || text == session_->raw) return;
-    if (text.rfind(session_->raw, 0) != 0) {
-        // A changed confirmed prefix cannot safely be stitched to cached edits.
-        session_->abort = true;
-        jobs_.clear();
-        return;
-    }
-    const auto pieces = splitTranscriptForPolish(text.substr(session_->raw.size()), kPolishChunkMaxChars);
-    session_->raw = text;
+    if (!session_ || end <= session_->queuedBytes) return;
+    const auto text = session_->raw.substr(session_->queuedBytes, end - session_->queuedBytes);
+    const auto pieces = splitTranscriptForPolish(text, kPolishChunkMaxChars);
+    session_->queuedBytes = end;
     for (const auto& raw : pieces) {
         const size_t index = session_->pieces.size();
-        const bool queued = jobs_.size() < kMaxPendingPieces;
-        session_->pieces.push_back({raw, raw, !queued});
-        if (queued) jobs_.push_back({session_, index});
+        session_->pieces.push_back({raw, raw, false});
+        jobs_.push_back({session_, index});
     }
+}
+
+void StreamingTextPolisher::appendLocked(const std::string& text, bool finalize)
+{
+    if (!session_ || session_->sealed || session_->abort || text == session_->raw) {
+        if (finalize && session_ && !session_->sealed && !session_->abort) {
+            queueThroughLocked(text.size());
+            ready_.notify_all();
+        }
+        return;
+    }
+    if (text.rfind(session_->raw, 0) != 0) {
+        // A final ASR correction invalidates old polished segments. Keep the
+        // session token so current previews remain in the same recording, but
+        // abort old work and rebuild from the final corrected transcript.
+        const auto sessionId = session_->id;
+        session_->abort = true;
+        jobs_.clear();
+        session_ = std::make_shared<Session>();
+        session_->id = sessionId;
+    }
+    session_->raw = text;
+    const auto end = finalize ? text.size() : completedSentencePrefix(text);
+    queueThroughLocked(end);
     ready_.notify_all();
 }
 
 void StreamingTextPolisher::appendConfirmed(const std::string& text)
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    appendLocked(text);
+    appendLocked(text, false);
 }
 
 std::string StreamingTextPolisher::render(const Session& session)
 {
     std::string result;
     for (const auto& piece : session.pieces) result += piece.done ? piece.result : piece.raw;
+    if (session.queuedBytes < session.raw.size()) {
+        result += session.raw.substr(session.queuedBytes);
+    }
     return result;
 }
 
@@ -84,7 +124,7 @@ std::string StreamingTextPolisher::finish(const std::string& text, std::chrono::
     const auto started = std::chrono::steady_clock::now();
     std::unique_lock<std::mutex> lock(mutex_);
     if (!session_ || session_->abort || session_->sealed) return text;
-    appendLocked(text);
+    appendLocked(text, true);
     const auto session = session_;
     if (session->abort) return text;
     session->sealed = true;
@@ -145,18 +185,32 @@ void StreamingTextPolisher::run()
         }
         if (job.session->abort) continue;
         std::string result = raw;
-        const auto deadline = std::chrono::steady_clock::now() + kPieceTimeout;
-        const auto aborted = [this, session = job.session, deadline, epoch] {
-            return session->abort || recognitionEpoch_.load() != epoch
-                || std::chrono::steady_clock::now() >= deadline;
+        const auto cancelled = [this, session = job.session, epoch] {
+            return session->abort || recognitionEpoch_.load() != epoch;
         };
         const size_t first = raw.find_first_not_of(" \t\r\n");
         const size_t last = raw.find_last_not_of(" \t\r\n");
         try {
-            if (first != std::string::npos && !aborted()) {
-                const auto polished = polisher_.polish(raw.substr(first, last - first + 1), aborted);
-                if (!polished.empty() && !aborted()) {
-                    result = raw.substr(0, first) + polished + raw.substr(last + 1);
+            // Model loading and prompt warm-up are not part of the per-piece
+            // generation budget. This prevents the first queued segment from
+            // falling back to raw text while the background preload finishes.
+            polisher_.waitUntilReady(cancelled);
+            if (polisher_.isPermanentlyUnavailable()) {
+                if (!permanentFailureLogged_) {
+                    log("stream polish disabled after permanent model-load failure");
+                    permanentFailureLogged_ = true;
+                }
+            } else {
+                const auto deadline = std::chrono::steady_clock::now() + kPieceTimeout;
+                const auto aborted = [this, session = job.session, deadline, epoch] {
+                    return session->abort || recognitionEpoch_.load() != epoch
+                        || std::chrono::steady_clock::now() >= deadline;
+                };
+                if (first != std::string::npos && !aborted()) {
+                    const auto polished = polisher_.polish(raw.substr(first, last - first + 1), aborted);
+                    if (!polished.empty() && !aborted()) {
+                        result = raw.substr(0, first) + polished + raw.substr(last + 1);
+                    }
                 }
             }
         } catch (const std::exception& error) {
@@ -171,11 +225,6 @@ void StreamingTextPolisher::run()
             std::lock_guard<std::mutex> lock(mutex_);
             if (!job.session->abort && recognitionEpoch_.load() != epoch) {
                 // A temporary ASR interruption leaves this piece pending.
-                if (jobs_.size() == kMaxPendingPieces) {
-                    const auto overflow = jobs_.back();
-                    overflow.session->pieces[overflow.index].done = true;
-                    jobs_.pop_back();
-                }
                 jobs_.push_front(job);
             } else if (!job.session->abort) {
                 auto& piece = job.session->pieces[job.index];

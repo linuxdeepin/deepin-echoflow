@@ -102,6 +102,12 @@ public:
 class ITextPolisher {
 public:
     virtual ~ITextPolisher() = default;
+    // Optional background initialization hook. Implementations that preload a
+    // model can block here until it is ready; cancellation must remain quick.
+    virtual void waitUntilReady(const std::function<bool()>&) {}
+    // A permanent model-load failure lets streaming callers stop retrying every
+    // queued piece while still falling back to its raw transcript.
+    virtual bool isPermanentlyUnavailable() const { return false; }
     // Returns the rewritten text, or throws on failure. shouldAbort is polled
     // during generation so CANCEL does not wait for the model to finish.
     virtual std::string polish(const std::string& text,

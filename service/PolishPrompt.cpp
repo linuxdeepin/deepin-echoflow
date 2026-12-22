@@ -45,6 +45,13 @@ const char* const kTaskPrefix = "整理下面这段语音转写：\n";
 // the clean sentence teaches it to leave good text alone.
 const std::pair<const char*, const char*> kExamples[] = {
     { "嗯，那个，我们明天下午，呃，三点开会吧。", "我们明天下午3点开会吧。" },
+    // Very short utterances make it unclear whether an opening "嗯" is a
+    // meaningful acknowledgment; these examples teach it to drop filler
+    // chains while preserving the actual time or question.
+    { "嗯，那个三点钟。", "三点钟。" },
+    { "嗯，那个，什么事情？", "什么事情？" },
+    // An opening "嗯" is meaningful when it acknowledges what was said.
+    { "嗯，我知道了。", "嗯，我知道了。" },
     { "帮我订周二的票，不对，是周三的票。", "帮我订周三的票。" },
     { "我们三点，啊不是，四点在门口集合。", "我们4点在门口集合。" },
     { "报告发给老张，我是说老李，抄送我一份。", "报告发给老李，抄送我一份。" },
@@ -163,6 +170,58 @@ bool isClauseEnd(char32_t cp)
 bool isSpace(char32_t cp)
 {
     return cp == U' ' || cp == U'\t' || cp == U'\r';
+}
+
+bool beginsWithMeaningfulAcknowledgment(const std::string& raw)
+{
+    const auto first = raw.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return false;
+    std::string text = raw.substr(first);
+    if (text.rfind("嗯", 0) != 0) return false;
+    text.erase(0, std::string("嗯").size());
+
+    // Skip only an initial pause and the filler words this prompt removes.
+    // Then match a complete acknowledgment at the start; substring matches
+    // would incorrectly treat words like "银行" as the acknowledgment "行".
+    for (;;) {
+        const auto punctuation = text.find_first_not_of(" \t\r\n，,、：:");
+        if (punctuation == std::string::npos) return false;
+        text.erase(0, punctuation);
+        const char* const kFillers[] = {"那个", "呃", "啊", "就是说"};
+        bool removedFiller = false;
+        for (const char* filler : kFillers) {
+            const std::string token(filler);
+            if (text.rfind(token, 0) == 0) {
+                text.erase(0, token.size());
+                removedFiller = true;
+                break;
+            }
+        }
+        if (!removedFiller) break;
+    }
+
+    static const char* const kAcknowledgments[] = {
+        "我知道了", "我明白了", "我知道", "我明白", "我懂", "好的",
+        "可以", "收到", "了解", "没问题", "行"
+    };
+    for (const char* phrase : kAcknowledgments) {
+        const std::string token(phrase);
+        if (text.rfind(token, 0) != 0) continue;
+        if (text.size() == token.size() ||
+            std::string("，,、：:。！？!?；; \t\r\n").find(text[token.size()]) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string preserveMeaningfulAcknowledgment(const std::string& raw, std::string polished)
+{
+    if (!beginsWithMeaningfulAcknowledgment(raw)) return polished;
+    if (polished.rfind("嗯", 0) == 0) return polished;
+
+    polished.insert(0, "嗯，");
+    return polished;
 }
 
 }  // namespace
@@ -306,31 +365,37 @@ std::string cleanPolishedText(const std::string& text)
     return trimSpace(out);
 }
 
-bool isPlausiblePolish(const std::string& raw, const std::string& polished)
+std::string preserveMeaningfulPolishAcknowledgment(const std::string& raw,
+    const std::string& polished)
+{
+    return preserveMeaningfulAcknowledgment(raw, polished);
+}
+
+PolishValidation validatePolish(const std::string& raw, const std::string& polished)
 {
     if (polished.empty()) {
-        return false;
+        return {false, "empty_output"};
     }
     // Cleanup and list formatting rarely more than double the length; a much
     // longer result is almost always the model replying to the transcript.
     if (utf8CodePointCount(polished) > utf8CodePointCount(raw) * 2 + 32) {
-        return false;
+        return {false, "output_too_long"};
     }
 
     const auto rawChars = contentChars(raw);
     const auto polishedChars = contentChars(polished);
     if (rawChars.size() < 4) {
-        return true;
+        return {true, "accepted_short_transcript"};
     }
     if (polishedChars.empty()) {
-        return false;
+        return {false, "output_has_no_content"};
     }
     // Cleanup only deletes filler and abandoned words, so most of the
     // transcript survives in order. Small models instead sometimes answer a
     // question in it ("是的。") or keep only one sentence.
     const std::size_t kept = longestCommonSubsequence(rawChars, polishedChars);
     if (kept * 5 < rawChars.size() * 2) {
-        return false;
+        return {false, "content_dropped"};
     }
     // A rewrite that is mostly new words is a reply or a translation, not a
     // cleanup. ASCII letters and digits are exempt: lists add numbers, and
@@ -342,7 +407,15 @@ bool isPlausiblePolish(const std::string& raw, const std::string& polished)
         ++counted;
         if (std::find(rawChars.begin(), rawChars.end(), cp) == rawChars.end()) ++novel;
     }
-    return novel * 3 <= counted;
+    if (novel * 3 > counted) {
+        return {false, "too_many_novel_characters"};
+    }
+    return {true, "accepted"};
+}
+
+bool isPlausiblePolish(const std::string& raw, const std::string& polished)
+{
+    return validatePolish(raw, polished).accepted;
 }
 
 std::size_t utf8CodePointCount(const std::string& text)

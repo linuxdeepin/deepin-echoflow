@@ -3,6 +3,8 @@
 
 #include <QtTest/QtTest>
 
+#include <algorithm>
+
 #include "PolishPrompt.h"
 
 using namespace echoflow;
@@ -12,6 +14,8 @@ class TestPolishPrompt : public QObject {
 
 private slots:
     void messagesShareAFixedPrefix();
+    void teachesShortLeadingFillerRemoval();
+    void preservesMeaningfulAcknowledgments();
     void maxTokensScalesWithTranscript();
     void stripsThinkBlocks();
     void rejectsRepliesMuchLongerThanTranscript();
@@ -69,6 +73,38 @@ void TestPolishPrompt::messagesShareAFixedPrefix()
     QVERIFY(first.back().content.size() > std::string("第一句").size());
     QVERIFY(first.back().content.compare(first.back().content.size() - 9, 9, "第一句") == 0);
     QVERIFY(second.back().content.compare(second.back().content.size() - 9, 9, "第二句") == 0);
+}
+
+void TestPolishPrompt::teachesShortLeadingFillerRemoval()
+{
+    const auto messages = buildPolishMessages("目标文本");
+    const auto hasTurn = [&](const std::string& role, const std::string& content) {
+        return std::any_of(messages.begin(), messages.end(), [&](const PolishMessage& message) {
+            return message.role == role && message.content.find(content) != std::string::npos;
+        });
+    };
+    QVERIFY(hasTurn("user", "嗯，那个三点钟。"));
+    QVERIFY(hasTurn("assistant", "三点钟。"));
+    QVERIFY(hasTurn("user", "嗯，那个，什么事情？"));
+    QVERIFY(hasTurn("assistant", "什么事情？"));
+    QVERIFY(hasTurn("user", "嗯，我知道了。"));
+    QVERIFY(hasTurn("assistant", "嗯，我知道了。"));
+}
+
+void TestPolishPrompt::preservesMeaningfulAcknowledgments()
+{
+    QCOMPARE(preserveMeaningfulPolishAcknowledgment("嗯，我知道了。", "我知道了。"),
+        std::string("嗯，我知道了。"));
+    QCOMPARE(preserveMeaningfulPolishAcknowledgment("嗯，那个，我明白了。", "我明白了。"),
+        std::string("嗯，我明白了。"));
+    QCOMPARE(preserveMeaningfulPolishAcknowledgment("嗯，那个三点钟。", "三点钟。"),
+        std::string("三点钟。"));
+    QCOMPARE(preserveMeaningfulPolishAcknowledgment("嗯，那个，我觉得可以。", "我觉得可以。"),
+        std::string("我觉得可以。"));
+    QCOMPARE(preserveMeaningfulPolishAcknowledgment("嗯，那个银行有新业务。", "银行有新业务。"),
+        std::string("银行有新业务。"));
+    QCOMPARE(preserveMeaningfulPolishAcknowledgment("嗯嗯，我知道了。", "我知道了。"),
+        std::string("我知道了。"));
 }
 
 void TestPolishPrompt::maxTokensScalesWithTranscript()

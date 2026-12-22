@@ -6,6 +6,7 @@
 
 #include "Interfaces.h"
 
+#include <condition_variable>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -23,13 +24,18 @@ public:
     ~LocalLlmPolisher() override;
 
     // Loads the model on a background thread so the first dictation does not
-    // pay the load cost. polish() waits for an in-flight load.
+    // pay the load cost. waitUntilReady() lets queued polish work wait for
+    // this initialization without spending its generation timeout.
     void preload();
+    void waitUntilReady(const std::function<bool()>& shouldAbort) override;
+    bool isPermanentlyUnavailable() const override;
 
     std::string polish(const std::string& text,
         const std::function<bool()>& shouldAbort) override;
 
 private:
+    enum class LoadState { NotStarted, Loading, Ready, Failed };
+
     static bool continueGeneration(void* user);
     void ensureLoadedLocked();
     void warmUpLocked();
@@ -38,10 +44,17 @@ private:
     int threads_;
     bool logOutput_;
 
-    std::mutex mutex_;
+    // modelMutex_ serializes model loading and generation. stateMutex_ only
+    // guards short state transitions so waiters can time out while native model
+    // loading is in progress.
+    std::mutex modelMutex_;
+    mutable std::mutex stateMutex_;
+    std::condition_variable readyCondition_;
     crispasr_chat_session* session_ = nullptr;
     bool loadAttempted_ = false;
+    LoadState loadState_ = LoadState::NotStarted;
     std::string loadError_;
+    std::string stateError_;
     // Only read by continueGeneration() on the thread running polish().
     const std::function<bool()>* shouldAbort_ = nullptr;
 
