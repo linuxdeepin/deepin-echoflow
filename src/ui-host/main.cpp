@@ -23,10 +23,14 @@
 #include <QDebug>
 #include <DIconTheme>
 #include <QDir>
+#include <QDBusConnection>
+#include <QDBusError>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QIcon>
-#include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
 #include <QQmlApplicationEngine>
@@ -42,8 +46,8 @@
 #include <QSocketNotifier>
 #include <QStandardPaths>
 #include <QString>
-#include <QSystemTrayIcon>
 #include <QTimer>
+#include <QTextStream>
 #include <QUrl>
 #include <QWindow>
 
@@ -57,6 +61,7 @@
 #include "CapsuleWindowPolicy.h"
 #include "ProjectPaths.h"
 #include "EchoFlowSettings.h"
+#include "common/FeatureState.h"
 #include "LongPressDetector.h"
 #include "Logging.h"
 #include "ModelDownloadCoordinator.h"
@@ -69,6 +74,8 @@
 #include "SmartPolishPromptController.h"
 #include "SetupCommandRunner.h"
 #include "UiActivationHost.h"
+#include "UiDbusAdaptor.h"
+#include "DockItemVisibility.h"
 #include "UiSocketServer.h"
 
 namespace {
@@ -197,44 +204,6 @@ bool sendControlCommand(const QString &controlPath, std::string_view command) {
     return ok;
 }
 
-void updateLegacyUserAutostart() {
-#ifdef ECHOFLOW_SYSTEM_AUTOSTART_PATH
-    const QString path = QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
-        .filePath(QStringLiteral("autostart/deepin-echoflow-autostart.desktop"));
-    const QFileInfo info(path);
-    if (!info.isFile() || info.isSymLink()) {
-        return;
-    }
-
-    QFile userEntry(path);
-    QFile systemEntry(QStringLiteral(ECHOFLOW_SYSTEM_AUTOSTART_PATH));
-    if (!userEntry.open(QIODevice::ReadOnly) || !systemEntry.open(QIODevice::ReadOnly)) {
-        return;
-    }
-
-    constexpr auto noDisplay = "NoDisplay=true\n";
-    const QByteArray updatedEntry = systemEntry.readAll();
-    if (!updatedEntry.contains(noDisplay)) {
-        return;
-    }
-
-    // The old wizard copied the installed entry verbatim. Preserve any edits
-    // made by the user or their autostart manager.
-    QByteArray legacyEntry = updatedEntry;
-    legacyEntry.replace(noDisplay, "");
-    if (userEntry.readAll() != legacyEntry) {
-        return;
-    }
-    userEntry.close();
-
-    QSaveFile replacement(path);
-    if (!replacement.open(QIODevice::WriteOnly) ||
-        replacement.write(updatedEntry) != updatedEntry.size() || !replacement.commit()) {
-        qCWarning(echoFlowUiLog) << "failed to update the legacy EchoFlow autostart entry";
-    }
-#endif
-}
-
 class ThemeBridge final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QColor capsuleBackground READ capsuleBackground NOTIFY paletteChanged)
@@ -314,19 +283,47 @@ int main(int argc, char **argv) {
     QCommandLineOption activateOption(
         QStringLiteral("activate"),
         QStringLiteral("Open onboarding or settings in the running UI host"));
+    QCommandLineOption guideOption(
+        QStringLiteral("guide"),
+        QStringLiteral("Open the usage guide in the running UI host"));
+    QCommandLineOption dockMenuOption(
+        QStringLiteral("print-dock-menu"),
+        QStringLiteral("Print the localized Dock context menu as JSON and exit"));
     QCommandLineOption qmlOption(QStringLiteral("qml"), QStringLiteral("QML file path"), QStringLiteral("path"),
                                  defaultQmlPath());
     QCommandLineOption configOption(
         QStringLiteral("config"), QStringLiteral("Path to deepin-echoflow.conf"),
         QStringLiteral("path"), defaultConfigPath());
     parser.addOption(activateOption);
+    parser.addOption(guideOption);
+    parser.addOption(dockMenuOption);
     parser.addOption(qmlOption);
     parser.addOption(configOption);
     parser.process(app);
 
+    if (parser.isSet(dockMenuOption)) {
+        UiDbusAdaptor menuAdaptor(&app);
+        QTextStream output(stdout);
+        output << menuAdaptor.DockMenu() << Qt::endl;
+        return 0;
+    }
+
     bool pendingActivation = parser.isSet(activateOption);
+    bool pendingGuide = parser.isSet(guideOption);
+    if (pendingActivation) {
+        QString dockError;
+        if (!echoflow::showDockItem(&dockError)) {
+            qCWarning(echoFlowUiLog) << "Could not show the EchoFlow Dock item before activation:"
+                                     << dockError;
+        }
+    }
+    if (!echoflow::isFeatureEnabled() && !pendingActivation && !pendingGuide) {
+        qCInfo(echoFlowUiLog) << "EchoFlow UI resident startup disabled by Dock plugin state";
+        return 0;
+    }
     bool uiReady = false;
     std::function<void()> activationHandler;
+    std::function<void()> guideHandler;
     UiActivationHost activationHost(defaultUiLockPath());
     QObject::connect(&activationHost, &UiActivationHost::activateRequested,
                      &app, [&] {
@@ -336,10 +333,22 @@ int main(int argc, char **argv) {
             pendingActivation = true;
         }
     });
+    QObject::connect(&activationHost, &UiActivationHost::guideRequested,
+                     &app, [&] {
+        if (uiReady && guideHandler) {
+            guideHandler();
+        } else {
+            pendingGuide = true;
+        }
+    });
 
     QString activationError;
+    const auto activationRequest = pendingGuide
+        ? UiActivationServer::Request::Guide
+        : pendingActivation ? UiActivationServer::Request::Activate
+                            : UiActivationServer::Request::None;
     const UiActivationServer::Result activationResult =
-        activationHost.acquire(pendingActivation, &activationError);
+        activationHost.acquire(activationRequest, &activationError);
     if (activationResult == UiActivationServer::Result::ActivatedExisting) {
         qCDebug(echoFlowUiLog) << "Forwarded activation request to existing UI instance";
         return 0;
@@ -357,7 +366,25 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    updateLegacyUserAutostart();
+    UiDbusAdaptor dbusAdaptor(&app);
+    auto sessionBus = QDBusConnection::sessionBus();
+    if (!sessionBus.registerService(QStringLiteral("org.deepin.EchoFlow.UI"))
+        || !sessionBus.registerObject(QStringLiteral("/org/deepin/EchoFlow/UI"), &app,
+                                      QDBusConnection::ExportAdaptors)) {
+        qCCritical(echoFlowUiLog) << "failed to register EchoFlow UI D-Bus endpoint"
+                                  << sessionBus.lastError().message();
+        return 1;
+    }
+    QObject::connect(&dbusAdaptor, &UiDbusAdaptor::activateRequested, &app, [&] {
+        if (uiReady && activationHandler) activationHandler();
+        else pendingActivation = true;
+    });
+    QObject::connect(&dbusAdaptor, &UiDbusAdaptor::guideRequested, &app, [&] {
+        if (uiReady && guideHandler) guideHandler();
+        else pendingGuide = true;
+    });
+    QObject::connect(&dbusAdaptor, &UiDbusAdaptor::quitRequested,
+                     &app, &QCoreApplication::quit);
 
     const QString configPath = QFileInfo(parser.value(configOption)).absoluteFilePath();
     const QString shortcutOverride = QString::fromStdString(
@@ -544,17 +571,9 @@ int main(int argc, char **argv) {
     }
     applyInteractionSettings();
 
-    QMenu trayMenu;
-    QAction *guideAction = trayMenu.addAction(QObject::tr("Usage Guide"));
-    QAction *settingsAction = trayMenu.addAction(QObject::tr("Settings"));
-    trayMenu.addSeparator();
-    QAction *quitAction = trayMenu.addAction(QObject::tr("Quit"));
-
-    QSystemTrayIcon trayIcon;
-    trayIcon.setContextMenu(&trayMenu);
-    trayIcon.setIcon(appIcon);
-    trayIcon.setToolTip(QStringLiteral("EchoFlow"));
-    trayIcon.show();
+    // Keep an internal action so Settings can route its Usage Guide link to
+    // the same onboarding replay without creating a second system tray icon.
+    QAction guideAction(&app);
 
     QProcessSetupCommandRunner setupCommandRunner;
     const QString configDir = QFileInfo(configPath).absolutePath();
@@ -661,7 +680,7 @@ int main(int argc, char **argv) {
                 else settingsNeedingReload.remove(key);
             });
             QObject::connect(settingsDialog, &echoflow::SettingsDialog::usageGuideRequested,
-                             guideAction, &QAction::trigger);
+                             &guideAction, &QAction::trigger);
             QObject::connect(settingsDialog, &echoflow::SettingsDialog::closed, &app, [&]() {
                 echoflow::EchoFlowSettings::instance()->sync();
                 const auto currentSettings = readSettingsSnapshot();
@@ -745,15 +764,14 @@ int main(int argc, char **argv) {
             showOnboarding(false);
         }
     };
+    guideHandler = [&] { showOnboarding(true); };
 
     QObject::connect(&server, &UiSocketServer::modelRequired, &app, [&] {
         if (!onboardingDialog || !onboardingDialog->isVisible()) {
             activationHandler();
         }
     });
-    QObject::connect(guideAction, &QAction::triggered, &app,
-                     [&] { showOnboarding(true); });
-    QObject::connect(settingsAction, &QAction::triggered, &app, [&] { openSettings(0); });
+    QObject::connect(&guideAction, &QAction::triggered, &app, guideHandler);
     QObject::connect(&smartPolishPrompt, &SmartPolishPromptController::settingsRequested,
                      &app, [&] { openSettings(1); });
     QObject::connect(&smartPolishPrompt, &SmartPolishPromptController::settingsChanged,
@@ -777,7 +795,6 @@ int main(int argc, char **argv) {
     };
     QObject::connect(&controller, &CapsuleController::recognitionProcessingFinished,
                      &app, maybeShowSmartPolishPrompt);
-    QObject::connect(quitAction, &QAction::triggered, &app, &QApplication::quit);
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] {
         shuttingDown = true;
         delete settingsDialog.data();
@@ -793,7 +810,10 @@ int main(int argc, char **argv) {
     });
 
     uiReady = true;
-    if (pendingActivation) {
+    if (pendingGuide) {
+        pendingGuide = false;
+        QTimer::singleShot(0, &app, guideHandler);
+    } else if (pendingActivation) {
         pendingActivation = false;
         QTimer::singleShot(0, &app, activationHandler);
     }

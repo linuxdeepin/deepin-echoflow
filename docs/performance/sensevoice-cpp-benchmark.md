@@ -33,7 +33,7 @@ Qwen path:
 
 ```bash
 cmake --build build --target echoflow-service voice_latency_benchmark
-./build/service/echoflow-service --self-test
+./build/src/service/echoflow-service --self-test
 ```
 
 SenseVoice path:

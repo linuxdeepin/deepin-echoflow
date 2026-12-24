@@ -100,7 +100,7 @@ IGC 重新 JIT 编译所有 SYCL kernel（kernel 缓存不跨进程）。**这�
 1. **构建侧**：新增 `ECHOFLOW_SYCL=ON` 选项，开启时
    - 用 `icx/icpx` 作为 C/C++ 编译器
    - `set(GGML_SYCL ON)`、`set(GGML_SYCL_TARGET INTEL)`
-   - `tests/CMakeLists.txt` 与 `service/CMakeLists.txt` 的
+   - `tests/CMakeLists.txt` 与 `src/service/CMakeLists.txt` 的
      `echoflow_enable_dead_strip` 需把 `IntelLLVM` 加入编译器 ID 匹配
      （当前只认 `GNU|Clang`，导致 `--gc-sections` 不生效）
    - SYCL 链接需要 `--unresolved-symbols=ignore-in-object-files`，
@@ -241,7 +241,7 @@ SYCL 能链接通过而打的临时补丁，**没有提交、没有推回原仓�
 - `tests/CMakeLists.txt`：Dtk6 `find_package` 改 QUIET；`test_onboarding_dialog`
   加 `if(Dtk6_FOUND)` guard；`echoflow_enable_dead_strip` 认 `IntelLLVM`；
   benchmark target 加 `--unresolved-symbols=ignore-in-object-files`
-- `service/CMakeLists.txt`：`echoflow_enable_dead_strip` 认 `IntelLLVM`
+- `src/service/CMakeLists.txt`：`echoflow_enable_dead_strip` 认 `IntelLLVM`
 
 ## 清理选项
 

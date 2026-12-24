@@ -41,7 +41,8 @@ class SessionLifecycleTests(unittest.TestCase):
         fake_bin.mkdir()
         self.write_executable(fake_bin / "systemctl", "#!/bin/sh\nexit 0\n")
         self.env = dict(os.environ, PATH=f"{fake_bin}:/usr/bin:/bin",
-                        UI_PIDS=str(self.marker), XDG_RUNTIME_DIR=str(self.runtime))
+                        UI_PIDS=str(self.marker), XDG_RUNTIME_DIR=str(self.runtime),
+                        XDG_CONFIG_HOME=str(self.root / "config"))
         self.write_executable(self.bindir / "deepin-echoflow-ui", f"""#!{sys.executable}
 import os
 import time

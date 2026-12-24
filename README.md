@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="ui-host/icons/deepin-echoflow.svg" width="128" height="128" alt="deepin-echoflow logo">
+  <img src="src/ui-host/icons/deepin-echoflow.svg" width="128" height="128" alt="deepin-echoflow logo">
 </p>
 
 <h1 align="center">deepin-echoflow</h1>
@@ -32,7 +32,7 @@ deepin-echoflow 不止是语音转文字。它直接接入 Fcitx5 输入法框�
 - **录音中实时预览**——识别文字在输入框中以预编辑显示，胶囊波纹反馈实际麦克风音量。
 - **应用内一键下载模型**——设置界面中点击下载，支持 hf-mirror 和 HuggingFace 官方两种下载源，下载进度条清晰可见。
 - **长语音分段处理**——长句自动切分为语音段落，后台并行转写，停止录音后快速返回整段文本。
-- **系统主题自适应**——基于 DTK6 的托盘图标和设置界面，自动适配 deepin 浅色/深色主题。
+- **系统主题自适应**——基于 DTK6 的 Dock 图标和设置界面，自动适配 deepin 浅色/深色主题。
 
 ## 快速开始
 
@@ -63,10 +63,12 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \
 ### 第二步：安装
 
 ```bash
-./install-user.sh
+./scripts/install-user.sh
 ```
 
-安装完成后会安装 `deepin-echoflow.service` 与 `deepin-echoflow.socket` 用户单元。登录时启动器导入图形会话环境、启动 UI 和录音唤醒 socket；service 仅在录音命令到达时启动，空闲 10 分钟后正常退出。
+普通用户前缀安装不改写系统级 DDE tray-loader 配置，因此不安装 Dock 插件；需要 Dock 集成时使用 `.deb` 系统包。
+
+安装完成后会安装 `deepin-echoflow.service` 与 `deepin-echoflow.socket` 用户单元。DDE Dock 由 `dde-shell` 自己的 tray-loader 进程组加载 EchoFlow 插件；后端 socket 随登录激活，UI 则由 Dock 插件通过 D-Bus 启动。service 在首个录音命令到达时启动，空闲 10 分钟后正常退出。
 Fcitx 将焦点和光标信息直接发送到 UI socket。长按使用输入焦点来触发，录音前会向
 Fcitx 验证当前输入上下文。应用负责上报密码、敏感或禁用输入法的状态。文字光标坐标用于
 定位界面提示。普通输入不会唤醒语音服务。
@@ -76,9 +78,9 @@ Fcitx 验证当前输入上下文。应用负责上报密码、敏感或禁用�
 `fcitx5 -rd`。
 
 通过 `.deb` 安装或升级后，EchoFlow 会尝试在已登录的本地图形会话中启动
-录音唤醒 socket、重启 Fcitx5 以加载插件，并启动托盘 UI。升级时会替换旧托盘进程，
+录音唤醒 socket、重启 Fcitx5 以加载插件，并将 EchoFlow 注册到 dde-shell 的标准 subproject tray-loader 组；安装/卸载时只重载该组，平时插件生命周期跟随 dde-shell。UI 由 D-Bus 激活。升级时会替换旧 UI 进程，
 录音守护进程只在已经运行时重启。没有图形会话时，EchoFlow 会在下次登录时启动。
-如果托盘没有启动，可在桌面终端以普通用户执行：
+如果 Dock 插件或 UI 没有启动，可在桌面终端以普通用户执行：
 
 ```bash
 systemctl --user daemon-reload
@@ -90,7 +92,7 @@ deepin-echoflow-session-start
 
 ### 第三步：下载模型 & 开始使用
 
-1. 在输入框内首次按住右 `Ctrl` 时，如果还没有识别模型，会自动打开设置向导。也可以点击托盘图标 → **设置** → **识别模型**，下载 `Qwen3-ASR-0.6B`（轻量）或 `Qwen3-ASR-1.7B`（高精度），再从 **模型** 下拉框选中它。
+1. 在输入框内首次按住右 `Ctrl` 时，如果还没有识别模型，会自动打开设置向导。也可以右键点击 Dock 图标 → **设置** → **识别模型**，下载 `Qwen3-ASR-0.6B`（轻量）或 `Qwen3-ASR-1.7B`（高精度），再从 **模型** 下拉框选中它。
 2. 切换到任意可输入文本的窗口，确认输入法处于激活状态。
 3. 按住右 `Ctrl`，看到语音胶囊出现在屏幕中下部，开始说话。
 4. 松开右 `Ctrl`，识别结果直接上屏。
@@ -117,7 +119,8 @@ deepin-echoflow-session-start
 | --- | --- |
 | `deepin-echoflow-service` | 常驻守护进程：加载模型、管理录音、调度 ASR 转写 |
 | `fcitx-addon` | Fcitx5 插件：捕获右 Ctrl 和输入焦点，接收并提交文本 |
-| `deepin-echoflow-ui` | 桌面 UI：系统托盘、语音胶囊提示、设置对话框 |
+| `deepin-echoflow-ui` | Dock 控制的桌面 UI：语音胶囊提示和设置对话框 |
+| `deepin-echoflow-dock` | 随 dde-shell 的标准 tray-loader 组启动的 DDE Dock 插件 |
 
 ## 进阶使用
 
@@ -131,13 +134,13 @@ systemctl --user status deepin-echoflow.service
 ~/.local/bin/deepin-echoflow-session-start --restart-service-if-active
 
 # 环境自检
-./build/service/deepin-echoflow-service --self-test
+./build/src/service/deepin-echoflow-service --self-test
 
 # 用已有音频文件验证模型
-./build/service/deepin-echoflow-service --transcribe-file your_audio.wav
+./build/src/service/deepin-echoflow-service --transcribe-file your_audio.wav
 
 # 查看默认配置
-./build/service/deepin-echoflow-service --print-default-config
+./build/src/service/deepin-echoflow-service --print-default-config
 ```
 
 ### 配置文件
@@ -284,9 +287,9 @@ UI 通知使用非阻塞发送，避免通知发送阻塞识别、结束或取�
 音量队列拥塞时直接丢弃该次采样，不占用开始、转换和结束状态的队列。
 UI 优先处理状态消息，积压音量只显示最新值，新一轮录音会丢弃上一轮的积压音量。
 更新插件源码后需重新安装并重启 Fcitx
-（`./install-user.sh` 会完成这两步）。
+（`./scripts/install-user.sh` 会完成这两步）。
 
-界面品牌名称保留 **EchoFlow**，包括窗口标题、托盘提示、使用向导和桌面显示名称。
+界面品牌名称保留 **EchoFlow**，包括窗口标题、Dock 图标提示、使用向导和桌面显示名称。
 项目包名、程序、插件、桌面文件名及 systemd 服务统一使用 `deepin-echoflow`。
 新配置默认位于 `~/.config/deepin/deepin-echoflow/deepin-echoflow.conf`。设置了
 `XDG_CONFIG_HOME` 时，以该目录代替 `~/.config`。默认录音目录为
@@ -315,7 +318,7 @@ UI 优先处理状态消息，积压音量只显示最新值，新一轮录音�
 
 ```bash
 python3 scripts/compare-denoise.py \
-  --binary build/service/deepin-echoflow-service \
+  --binary build/src/service/deepin-echoflow-service \
   --model ~/.config/deepin/deepin-echoflow/qwen3-asr-0.6b/qwen3-asr-0.6b-q4_k.gguf \
   --manifest /path/to/manifest.json --output /tmp/denoise-comparison.json
 ```
@@ -328,7 +331,7 @@ python3 scripts/compare-denoise.py \
 ### 卸载
 
 ```bash
-./uninstall-user.sh
+./scripts/uninstall-user.sh
 ```
 
 卸载会保留新旧配置目录中的设置和模型，以及 `~/.local/share/deepin-echoflow` 下的用户数据。
@@ -340,10 +343,10 @@ python3 scripts/compare-denoise.py \
 ctest --test-dir build --output-on-failure
 
 # 从构建目录运行
-./run.sh
+./scripts/run.sh
 
 # 直接启动 UI
-./build/ui-host/deepin-echoflow-ui
+./build/src/ui-host/deepin-echoflow-ui
 ```
 
 默认 CTest 和 Debian 打包测试不运行依赖 Git 的发布工具测试。
@@ -356,10 +359,10 @@ python3 -m unittest -v tests.test_release_performance_driver tests.test_release_
 源码结构：
 
 ```
-service/         守护进程、录音管线、ASR 引擎、状态机
-fcitx-addon/     Fcitx5 插件（右 Ctrl 捕获、文本提交）
-ui-host/         Qt6/DTK6 托盘和设置界面
-qml/             语音胶囊 QML 动画
+src/service/         守护进程、录音管线、ASR 引擎、状态机
+src/fcitx-addon/     Fcitx5 插件（右 Ctrl 捕获、文本提交）
+src/ui-host/         Qt6/DTK6 托盘和设置界面
+src/qml/             语音胶囊 QML 动画
 qwen-asr-runtime/  CMake 封装 qwen-asr C 运行时
 tests/           QTest 逻辑测试、Shell spec 检查、性能基准
 ```

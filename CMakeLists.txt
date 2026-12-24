@@ -5,7 +5,6 @@ cmake_minimum_required(VERSION 3.16)
 project(deepin-echoflow LANGUAGES C CXX)
 
 include(GNUInstallDirs)
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
@@ -181,9 +180,10 @@ add_library(echoflow_rnnoise STATIC
 target_include_directories(echoflow_rnnoise PUBLIC ${CMAKE_SOURCE_DIR}/third_party/crispasr/src/rnnoise)
 target_link_libraries(echoflow_rnnoise PUBLIC m)
 
-add_subdirectory(service)
-add_subdirectory(fcitx-addon)
-add_subdirectory(ui-host)
+add_subdirectory(src/service)
+add_subdirectory(src/fcitx-addon)
+add_subdirectory(src/ui-host)
+add_subdirectory(src/dock-plugin)
 if(ECHOFLOW_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
@@ -191,27 +191,27 @@ endif()
 
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/systemd/user")
 configure_file(
-    "${CMAKE_SOURCE_DIR}/systemd/user/deepin-echoflow.service.in"
+    "${CMAKE_SOURCE_DIR}/src/systemd/user/deepin-echoflow.service.in"
     "${CMAKE_BINARY_DIR}/systemd/user/deepin-echoflow.service"
     @ONLY)
 configure_file(
-    "${CMAKE_SOURCE_DIR}/systemd/user/deepin-echoflow.socket.in"
+    "${CMAKE_SOURCE_DIR}/src/systemd/user/deepin-echoflow.socket.in"
     "${CMAKE_BINARY_DIR}/systemd/user/deepin-echoflow.socket"
     @ONLY)
 configure_file(
-    "${CMAKE_SOURCE_DIR}/ui-host/deepin-echoflow-autostart.desktop.in"
-    "${CMAKE_BINARY_DIR}/deepin-echoflow-autostart.desktop"
+    "${CMAKE_SOURCE_DIR}/src/ui-host/org.deepin.EchoFlow.UI.service.in"
+    "${CMAKE_BINARY_DIR}/org.deepin.EchoFlow.UI.service"
     @ONLY)
 configure_file(
-    "${CMAKE_SOURCE_DIR}/ui-host/deepin-echoflow.desktop.in"
+    "${CMAKE_SOURCE_DIR}/src/ui-host/deepin-echoflow.desktop.in"
     "${CMAKE_BINARY_DIR}/deepin-echoflow.desktop"
     @ONLY)
 install(FILES
     "${CMAKE_BINARY_DIR}/systemd/user/deepin-echoflow.service"
     "${CMAKE_BINARY_DIR}/systemd/user/deepin-echoflow.socket"
     DESTINATION "lib/systemd/user")
-install(FILES "${CMAKE_BINARY_DIR}/deepin-echoflow-autostart.desktop"
-    DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/xdg/autostart")
+install(FILES "${CMAKE_BINARY_DIR}/org.deepin.EchoFlow.UI.service"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/dbus-1/services")
 install(FILES "${CMAKE_BINARY_DIR}/deepin-echoflow.desktop"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
 install(PROGRAMS

@@ -3,11 +3,14 @@
 ## Project Structure & Module Organization
 
 deepin-echoflow is an offline voice input method for deepin/Fcitx5. The top-level
-`CMakeLists.txt` builds native components. `service/` contains the daemon,
+`CMakeLists.txt` builds native components. `src/service/` contains the daemon,
 recording lifecycle, ASR integration, sockets, commit client, UI notifications,
-and self-test logic. `fcitx-addon/` captures right `Ctrl`, tracks input-context
-events, and talks to the daemon. `ui-host/` contains the Qt6/DTK tray and
-settings UI, while `qml/` holds tooltip QML.
+and self-test logic. `src/fcitx-addon/` captures right `Ctrl`, tracks input-context
+events, and talks to the daemon. `src/ui-host/` contains the Qt6/DTK settings
+and voice UI; `src/dock-plugin/` provides the DDE Dock icon and registration helper. The
+plugin is listed in dde-shell's standard `subprojectTrayPlugins` loader group
+and follows the `dde-tray-loader` user service lifecycle; no EchoFlow-owned
+loader unit is installed. `src/qml/` holds tooltip QML.
 `qwen-asr-runtime/` wraps `third_party/qwen-asr/`. Tests live in `tests/`, with
 shell spec checks in `tests/spec/` and performance benchmarks in
 `tests/benchmarks/`.
@@ -25,20 +28,20 @@ ctest --test-dir build --output-on-failure
 Sanity checks:
 
 ```bash
-./build/service/deepin-echoflow-service --print-default-config
-./build/service/deepin-echoflow-service --self-test
-bash -n install-user.sh uninstall-user.sh tests/spec/*.sh
-sh -n run.sh
+./build/src/service/deepin-echoflow-service --print-default-config
+./build/src/service/deepin-echoflow-service --self-test
+bash -n scripts/install-user.sh scripts/uninstall-user.sh tests/spec/*.sh
+sh -n scripts/run.sh
 ```
 
-Run from the build tree with `./run.sh`; install locally with
-`./install-user.sh` or `./install-user.sh --no-start`.
+Run from the build tree with `./scripts/run.sh`; install locally with
+`./scripts/install-user.sh` or `./scripts/install-user.sh --no-start`.
 
 ## UI Translations
 
 The ui-host UI is English-source and localized via Qt Linguist. DSettings
 renders schema names and combobox values through `QObject::tr` (empty
-translate context), and `ui-host/SettingsTranslation.cpp` mirrors those
+translate context), and `src/ui-host/SettingsTranslation.cpp` mirrors those
 strings for lupdate — keep it in sync with `settings-schema.json` and the
 combobox values set in `EchoFlowSettings.cpp`. Never hardcode translated
 display strings in C++ or JSON; add or update the source string and run:
@@ -48,7 +51,7 @@ cmake --build build --target update_translations
 ```
 
 then fill the new `<translation>` entries in
-`ui-host/translations/deepin-echoflow_<lang>.ts` (zh_CN, es, fr, it, pt). The
+`src/ui-host/translations/deepin-echoflow_<lang>.ts` (zh_CN, es, fr, it, pt). The
 `.qm` files are rebuilt automatically and embedded at `:/i18n` via
 `qt_add_translations`; `main.cpp` loads them from there by locale.
 
@@ -57,9 +60,9 @@ then fill the new `<translation>` entries in
 Use C++17 and existing local interfaces. Classes are `PascalCase`, methods are
 `camelCase`, members use trailing underscores, and constants use `kCamelCase`.
 Every source file must include SPDX copyright and GPL license headers. Keep
-qwen-asr C API usage isolated to `service/AsrEngine.*`; do not
+qwen-asr C API usage isolated to `src/service/AsrEngine.*`; do not
 include `qwen_asr.h` elsewhere. Likewise keep `crispasr_chat.h` (the optional
-transcript polish model) isolated to `service/LocalLlmPolisher.*`. Prefer
+transcript polish model) isolated to `src/service/LocalLlmPolisher.*`. Prefer
 concise comments only for non-obvious behavior.
 
 ## Testing Guidelines
@@ -134,10 +137,10 @@ Runtime sockets live under `/run/user/$UID/`: `deepin-echoflow-control.sock`,
 `deepin-echoflow-fcitx.sock`, and `deepin-echoflow-ui.sock`. Config lives at
 `~/.config/deepin/deepin-echoflow/deepin-echoflow.conf` by default, with fallback
 for existing configs under `deepin-echoflow/` and `echoflow/` in the config root.
-`Config::modelDir` is derived from the selected model and config directory. `service/ModelCatalog.h` is the single
+`Config::modelDir` is derived from the selected model and config directory. `src/service/ModelCatalog.h` is the single
 source of truth for model IDs, display names, Hugging Face repos, and file
 lists, for both ASR models and the separate polish models
 (`polishModelCatalog()`). Check polish output from the build tree with
-`./build/service/deepin-echoflow-service --polish-text "..."` (or `-` for one
+`./build/src/service/deepin-echoflow-service --polish-text "..."` (or `-` for one
 transcript per stdin line). The service must not perform HTTP downloads; model download belongs in
 `ui-host`.

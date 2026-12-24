@@ -19,13 +19,3 @@ endif
 # Unit tests are run separately from the Debian package build.
 override_dh_auto_test:
 	@echo "Skipping unit tests during Debian package build"
-
-override_dh_installdeb:
-	dh_installdeb
-	# The XDG autostart entry is package-owned, not administrator config.
-	# Keep it out of debhelper's automatic /etc conffiles list so dpkg removes
-	# it on package removal and restores it on reinstall.
-	if [ -f debian/deepin-echoflow/DEBIAN/conffiles ]; then \
-		sed -i '\|^/etc/xdg/autostart/deepin-echoflow-autostart\.desktop$$|d' \
-			debian/deepin-echoflow/DEBIAN/conffiles; \
-	fi

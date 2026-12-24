@@ -398,7 +398,7 @@ void CapsuleControllerTest::renderedWaveformFollowsRealLevels()
     QQuickView view;
     view.setResizeMode(QQuickView::SizeViewToRootObject);
     view.rootContext()->setContextProperty(QStringLiteral("meterController"), &controller);
-    const auto source = QFINDTESTDATA("../qml/AudioWaveform.qml");
+    const auto source = QFINDTESTDATA("../src/qml/AudioWaveform.qml");
     QVERIFY(!source.isEmpty());
     QQmlComponent component(view.engine());
     component.setData(R"QML(import QtQuick 2.15
@@ -463,7 +463,7 @@ void CapsuleControllerTest::qmlCapsuleLoadsAndUsesDciStateIcons()
     Dtk::Gui::DIconTheme::setDciThemeSearchPaths(dciSearchPaths);
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("tooltipController"), &controller);
-    engine.load(QUrl::fromLocalFile(QFINDTESTDATA("../qml/EchoFlowTooltip.qml")));
+    engine.load(QUrl::fromLocalFile(QFINDTESTDATA("../src/qml/EchoFlowTooltip.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().front());
     QVERIFY(window);
@@ -548,7 +548,7 @@ void CapsuleControllerTest::smartPolishPromptQmlLoads()
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("smartPolishPromptController"),
                                              &promptController);
-    engine.load(QUrl::fromLocalFile(QFINDTESTDATA("../ui-host/SmartPolishPrompt.qml")));
+    engine.load(QUrl::fromLocalFile(QFINDTESTDATA("../src/ui-host/SmartPolishPrompt.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().front());
     QVERIFY(window);
@@ -657,7 +657,7 @@ void CapsuleControllerTest::smartPolishPromptTriggersOnlyAfterRecognitionProcess
 void CapsuleControllerTest::renderedSpectrumAnimatesAndReturnsToSilence()
 {
     QQuickView view;
-    view.setSource(QUrl::fromLocalFile(QFINDTESTDATA("../qml/AudioWaveform.qml")));
+    view.setSource(QUrl::fromLocalFile(QFINDTESTDATA("../src/qml/AudioWaveform.qml")));
     QVERIFY(view.status() == QQuickView::Ready);
     auto* waveform = view.rootObject();
     QVERIFY(waveform);

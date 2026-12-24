@@ -4,6 +4,8 @@
 
 set -eu
 
+ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+cd "$ROOT_DIR"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
 
 if ! cmake --build build -j "$JOBS" 2>/dev/null; then
@@ -12,7 +14,7 @@ if ! cmake --build build -j "$JOBS" 2>/dev/null; then
 fi
 
 if [ "$#" -gt 0 ]; then
-    exec ./build/service/deepin-echoflow-service "$@"
+    exec ./build/src/service/deepin-echoflow-service "$@"
 fi
 
 runtime_dir="/run/user/$(id -u)"
@@ -33,7 +35,7 @@ fi
 
 while :; do
     if systemd-socket-activate --datagram --listen="$socket_path" \
-        ./build/service/deepin-echoflow-service; then
+        ./build/src/service/deepin-echoflow-service; then
         sleep 1
     fi
     sleep 1

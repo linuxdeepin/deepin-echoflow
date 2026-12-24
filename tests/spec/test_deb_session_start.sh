@@ -14,7 +14,7 @@ cleanup() {
     rm -rf -- "$tmp"
 }
 trap cleanup EXIT
-export PATH="$tmp:$PATH" TEST_LOG="$tmp/log"
+export PATH="$tmp:$PATH" TEST_LOG="$tmp/log" ECHOFLOW_DOCK_REGISTRATION_HELPER="$tmp/missing-dock-registration-helper" ECHOFLOW_SESSION_STOP_HELPER="$tmp/deepin-echoflow-session-stop"
 unset DPKG_ROOT
 
 cat > "$tmp/systemd-detect-virt" <<'SCRIPT'
@@ -137,6 +137,7 @@ export TEST_USER_HOME="$tmp/user-home"
 : > "$TEST_LOG"
 mkdir -p "$TEST_USER_HOME/.config/autostart"
 printf '[Desktop Entry]\n' > "$TEST_USER_HOME/.config/autostart/deepin-echoflow-autostart.desktop"
+printf '[Desktop Entry]\n' > "$TEST_USER_HOME/.config/autostart/deepin-echoflow-ui-autostart.desktop"
 
 expect_log() {
     diff -u <(printf '%s\n' "$@") "$TEST_LOG"
@@ -152,6 +153,7 @@ run_isolated() {
     ' bash "$@"
 }
 
+preinst="$ROOT/debian/preinst"
 postinst="$ROOT/debian/postinst"
 prerm="$ROOT/debian/prerm"
 launcher="$tmp/deepin-echoflow-session-start"
@@ -161,6 +163,10 @@ mkdir -p "$autostart_home/.config/deepin/deepin-echoflow"
 expected_scope() {
     printf 'setpriv --reuid=%s --regid=2000 --init-groups --reset-env env XDG_RUNTIME_DIR=/run/user/%s DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%s/bus %s %s' "$1" "$1" "$1" "$scope" "$2"
 }
+
+sh "$preinst" upgrade 0.2.20
+expect_log 'deb-systemd-invoke --user stop deepin-echoflow-install-*.scope' \
+           'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env '$tmp'/deepin-echoflow-session-stop'
 
 sh "$postinst" configure
 expect_log "$(expected_scope 1001 x11)" "$(expected_scope 1006 wayland)"
@@ -178,22 +184,36 @@ DPKG_ROOT="$tmp/image" sh "$prerm" remove
 sh "$prerm" upgrade
 [[ ! -e "$TEST_USER_HOME/.config/autostart/deepin-echoflow-autostart.desktop" ]] \
     || { echo 'upgrade left a legacy per-user autostart entry' >&2; exit 1; }
-expect_log 'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/rm -f -- '$TEST_USER_HOME'/.config/autostart/deepin-echoflow-autostart.desktop'
+[[ ! -e "$TEST_USER_HOME/.config/autostart/deepin-echoflow-ui-autostart.desktop" ]] \
+    || { echo 'upgrade kept the obsolete per-user UI autostart entry' >&2; exit 1; }
+expect_log 'deb-systemd-invoke --user stop deepin-echoflow-install-*.scope' \
+           'deb-systemd-invoke --user disable --now deepin-echoflow-dock-plugin.service' \
+           'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/deepin-echoflow-session-stop' \
+           'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/rm -f -- '$TEST_USER_HOME'/.config/autostart/deepin-echoflow-autostart.desktop' \
+           'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/rm -f -- '$TEST_USER_HOME'/.config/autostart/deepin-echoflow-ui-autostart.desktop'
 # Cleanup must not depend on a running user manager (logged-out user).
 printf '[Desktop Entry]\n' > "$TEST_USER_HOME/.config/autostart/deepin-echoflow-autostart.desktop"
 TEST_NO_USER_MANAGER=1 sh "$prerm" upgrade
 [[ ! -e "$TEST_USER_HOME/.config/autostart/deepin-echoflow-autostart.desktop" ]] \
     || { echo 'upgrade left a logged-out user autostart entry' >&2; exit 1; }
-expect_log 'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/rm -f -- '$TEST_USER_HOME'/.config/autostart/deepin-echoflow-autostart.desktop'
+expect_log 'deb-systemd-invoke --user stop deepin-echoflow-install-*.scope' \
+           'deb-systemd-invoke --user disable --now deepin-echoflow-dock-plugin.service' \
+           'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/rm -f -- '$TEST_USER_HOME'/.config/autostart/deepin-echoflow-autostart.desktop' \
+           'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/rm -f -- '$TEST_USER_HOME'/.config/autostart/deepin-echoflow-ui-autostart.desktop'
 printf '[Desktop Entry]\n' > "$TEST_USER_HOME/.config/autostart/deepin-echoflow-autostart.desktop"
+printf '[Desktop Entry]\n' > "$TEST_USER_HOME/.config/autostart/deepin-echoflow-ui-autostart.desktop"
 
 sh "$prerm" remove
 [[ ! -e "$TEST_USER_HOME/.config/autostart/deepin-echoflow-autostart.desktop" ]] \
     || { echo 'per-user EchoFlow autostart entry was not removed' >&2; exit 1; }
 expect_log 'deb-systemd-invoke --user stop deepin-echoflow-install-*.scope' \
+           'deb-systemd-invoke --user disable --now deepin-echoflow-dock-plugin.service' \
            'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/deepin-echoflow-session-stop' \
            'deb-systemd-invoke --user stop deepin-echoflow.socket deepin-echoflow.service' \
-           'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/rm -f -- '$TEST_USER_HOME'/.config/autostart/deepin-echoflow-autostart.desktop'
+           'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/rm -f -- '$TEST_USER_HOME'/.config/autostart/deepin-echoflow-autostart.desktop' \
+           'setpriv --reuid=1001 --regid=2000 --init-groups --reset-env /usr/bin/rm -f -- '$TEST_USER_HOME'/.config/autostart/deepin-echoflow-ui-autostart.desktop'
+[[ ! -e "$TEST_USER_HOME/.config/autostart/deepin-echoflow-ui-autostart.desktop" ]] \
+    || { echo 'package removal left the Dock-managed UI autostart entry' >&2; exit 1; }
 
 cache_home="$tmp/user-cache"
 qml_cache="$cache_home/deepin/deepin-echoflow-ui"
@@ -209,10 +229,12 @@ done
 
 reload='systemctl --user daemon-reload'
 start='systemctl --user start deepin-echoflow.socket'
+dock_group_check='systemctl --user is-active --quiet dde-tray-loader@subprojectTrayPlugins.service'
+dock_group='systemctl --user restart dde-tray-loader@subprojectTrayPlugins.service'
 clear='systemctl --user unset-environment WAYLAND_DISPLAY QT_QPA_PLATFORM'
 import='systemctl --user import-environment XDG_RUNTIME_DIR DISPLAY XAUTHORITY XDG_SESSION_ID XDG_SESSION_TYPE XDG_CACHE_HOME'
 resume='systemctl --user try-restart deepin-echoflow.service'
-prefix=('Fcitx GetConnectionUnixProcessID' "$reload" "$clear" "$import" "$start" 'stop previous UI' "$resume" 'Fcitx NameHasOwner')
+prefix=('Fcitx GetConnectionUnixProcessID' "$reload" "$clear" "$import" "$start" "$dock_group_check" "$dock_group" 'stop previous UI' "$resume" 'Fcitx NameHasOwner')
 ui="UI DISPLAY=<:42> XAUTHORITY=<$tmp/path with spaces> WAYLAND_DISPLAY=<>"
 run_isolated TEST_FCITX_PID="$desktop_pid" "$launcher" --after-install live
 expect_log "${prefix[@]}" 'Fcitx CanRestart' 'Fcitx Restart' "$ui"
@@ -263,7 +285,7 @@ run_isolated TEST_FCITX_PID="$desktop_pid" "$launcher" --after-install live-wayl
 expect_log 'Fcitx GetConnectionUnixProcessID' "$reload" \
            'systemctl --user unset-environment DISPLAY XAUTHORITY QT_QPA_PLATFORM' \
            'systemctl --user import-environment XDG_RUNTIME_DIR WAYLAND_DISPLAY XDG_SESSION_ID XDG_SESSION_TYPE' \
-           "$start" 'stop previous UI' "$resume" 'Fcitx NameHasOwner' 'Fcitx CanRestart' 'Fcitx Restart' \
+           "$start" "$dock_group_check" "$dock_group" 'stop previous UI' "$resume" 'Fcitx NameHasOwner' 'Fcitx CanRestart' 'Fcitx Restart' \
            "UI DISPLAY=<> XAUTHORITY=<> WAYLAND_DISPLAY=<$wayland_socket>"
 
 cat > "$tmp/deepin-echoflow-ui" <<'SCRIPT'
@@ -323,4 +345,11 @@ kill -TERM "$supervisor_pid" 2>/dev/null || true
 wait "$supervisor_pid" 2>/dev/null || true
 [[ $(grep -cFx 'UI supervisor started' "$TEST_LOG") -eq 1 ]]
 
-echo 'ok   - Debian autostart starts the UI independently of onboarding and prevents duplicate session UI'
+mkdir -p "$autostart_home/.config/deepin/deepin-echoflow"
+printf '0\n' > "$autostart_home/.config/deepin/deepin-echoflow/feature-enabled"
+: > "$TEST_LOG"
+env -i PATH="$PATH" TEST_LOG="$TEST_LOG" HOME="$autostart_home" \
+    XDG_RUNTIME_DIR="$lock_runtime" "$launcher"
+expect_log 'systemctl --user import-environment XDG_RUNTIME_DIR' "$start"
+
+echo 'ok   - session autostart keeps the service socket active while Dock hides the UI'

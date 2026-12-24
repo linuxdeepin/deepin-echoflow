@@ -44,6 +44,8 @@ add_executable(deepin-echoflow-ui
     ../service/ModelUseLock.cpp
     UiActivationServer.cpp
     UiActivationHost.cpp
+    UiDbusAdaptor.cpp
+    DockItemVisibility.cpp
     OnboardingState.cpp
     SetupCommandRunner.cpp
     ModelSetupAdapter.cpp
@@ -59,6 +61,7 @@ add_executable(deepin-echoflow-ui
 
 target_include_directories(deepin-echoflow-ui PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/../service
+    ${CMAKE_CURRENT_LIST_DIR}/..
     ${XCB_INCLUDE_DIR}
 )
 

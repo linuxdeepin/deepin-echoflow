@@ -30,12 +30,12 @@ class ReleaseEvidenceTest(unittest.TestCase):
             "echoflow (0.2.1) unstable; urgency=medium\n\n  * Baseline.\n\n -- Test <test@example.com>  Wed, 01 Jul 2026 00:00:00 +0800\n",
             encoding="utf-8",
         )
-        (self.repo / "service").mkdir()
-        (self.repo / "service/main.cpp").write_text("baseline\n", encoding="utf-8")
+        (self.repo / "src/service").mkdir(parents=True)
+        (self.repo / "src/service/main.cpp").write_text("baseline\n", encoding="utf-8")
         self.git("add", ".")
         self.git("commit", "-q", "-m", "baseline")
         self.git("tag", "v0.2.1")
-        (self.repo / "service/main.cpp").write_text("candidate\n", encoding="utf-8")
+        (self.repo / "src/service/main.cpp").write_text("candidate\n", encoding="utf-8")
         self.git("add", ".")
         self.git("commit", "-q", "-m", "candidate")
         self.candidate = self.git("rev-parse", "HEAD").strip()
@@ -99,7 +99,7 @@ class ReleaseEvidenceTest(unittest.TestCase):
             (directory / f"{version}.json").write_text(
                 json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
         if source_change:
-            (self.repo / "service/main.cpp").write_text("smuggled\n", encoding="utf-8")
+            (self.repo / "src/service/main.cpp").write_text("smuggled\n", encoding="utf-8")
         self.git("add", ".")
         self.git("commit", "-q", "-m", "release")
         return self.git("rev-parse", "HEAD").strip()

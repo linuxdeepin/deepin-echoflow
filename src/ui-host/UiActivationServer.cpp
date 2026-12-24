@@ -29,6 +29,7 @@ constexpr int kAcquireAttempts = 6;
 constexpr int kClientIdleTimeoutMs = 250;
 constexpr qsizetype kMaximumRequestBuffer = 4096;
 constexpr char kActivationRequest[] = "ACTIVATE\n";
+constexpr char kGuideRequest[] = "GUIDE\n";
 constexpr char kActivationAcknowledgement[] = "ACK\n";
 constexpr char kActivationReady[] = "READY\n";
 constexpr char kActivationDone[] = "DONE\n";
@@ -227,7 +228,7 @@ UiActivationServer::~UiActivationServer()
     }
 }
 
-UiActivationServer::Result UiActivationServer::acquire(bool requestActivation,
+UiActivationServer::Result UiActivationServer::acquire(Request request,
                                                         QString *error)
 {
     if (error) {
@@ -299,11 +300,12 @@ UiActivationServer::Result UiActivationServer::acquire(bool requestActivation,
             return Result::Failed;
         }
 
-        if (!requestActivation) {
+        if (request == Request::None) {
             return Result::ActivatedExisting;
         }
-        const QByteArray request(kActivationRequest);
-        if (socket.write(request) != request.size()) {
+        const QByteArray requestFrame(request == Request::Guide
+                                          ? kGuideRequest : kActivationRequest);
+        if (socket.write(requestFrame) != requestFrame.size()) {
             if (error) {
                 *error = QStringLiteral("Failed to send activation request to %1: %2")
                              .arg(socketPath_, socket.errorString());
@@ -648,7 +650,7 @@ void UiActivationServer::readSocket(QLocalSocket *socket)
     }
 
     if (phase == ClientPhase::AwaitActivate) {
-        if (frame != QByteArray(kActivationRequest)) {
+        if (frame != QByteArray(kActivationRequest) && frame != QByteArray(kGuideRequest)) {
             clients_.remove(socket);
             socket->abort();
             socket->deleteLater();
@@ -660,6 +662,8 @@ void UiActivationServer::readSocket(QLocalSocket *socket)
                 return;
             }
             it.value().buffer.clear();
+            it.value().request = frame == QByteArray(kGuideRequest)
+                ? Request::Guide : Request::Activate;
             it.value().phase = ClientPhase::AwaitReady;
         }
         if (socket->state() != QLocalSocket::ConnectedState) {
@@ -696,7 +700,15 @@ void UiActivationServer::readSocket(QLocalSocket *socket)
 
     QPointer<UiActivationServer> guardedServer(this);
     QPointer<QLocalSocket> guardedSocket(socket);
-    emit activateRequested();
+    Request request = Request::None;
+    if (const auto it = clients_.constFind(socket); it != clients_.cend()) {
+        request = it.value().request;
+    }
+    if (request == Request::Guide) {
+        emit guideRequested();
+    } else {
+        emit activateRequested();
+    }
     if (!guardedServer || !guardedSocket) {
         return;
     }

@@ -16,6 +16,12 @@ class UiActivationServer : public QObject {
     Q_OBJECT
 
 public:
+    enum class Request {
+        None,
+        Activate,
+        Guide,
+    };
+
     enum class Result {
         Primary,
         // An existing instance was contacted; an activation payload is optional.
@@ -26,10 +32,15 @@ public:
     explicit UiActivationServer(QString socketPath, QObject *parent = nullptr);
     ~UiActivationServer() override;
 
-    Result acquire(bool requestActivation, QString *error = nullptr);
+    Result acquire(Request request, QString *error = nullptr);
+    Result acquire(bool requestActivation, QString *error = nullptr)
+    {
+        return acquire(requestActivation ? Request::Activate : Request::None, error);
+    }
 
 signals:
     void activateRequested();
+    void guideRequested();
 
 private:
     enum class ClientPhase {
@@ -42,6 +53,7 @@ private:
         QByteArray buffer;
         QTimer *idleTimer = nullptr;
         ClientPhase phase = ClientPhase::AwaitActivate;
+        Request request = Request::None;
     };
 
     void acceptPendingConnections();

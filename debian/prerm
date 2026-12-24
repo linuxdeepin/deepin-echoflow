@@ -20,10 +20,17 @@ remove_user_autostart() {
 }
 
 
-if [ "${1:-}" = remove ] && [ -z "${DPKG_ROOT:-}" ] &&
-    command -v deb-systemd-invoke >/dev/null 2>&1 && ! systemd-detect-virt --chroot --quiet; then
-    # Cancel any pending activation before stopping the units it could start.
-    deb-systemd-invoke --user stop 'deepin-echoflow-install-*.scope' >/dev/null 2>&1 || true
+if { [ "${1:-}" = remove ] || [ "${1:-}" = upgrade ]; } &&
+    [ -z "${DPKG_ROOT:-}" ] && ! systemd-detect-virt --chroot --quiet; then
+    # Cancel pending install launchers and stop the old UI before dpkg replaces
+    # its executable. Otherwise the previous process keeps its deleted binary
+    # (and legacy tray icon) alive beside the newly loaded Dock plugin.
+    if command -v deb-systemd-invoke >/dev/null 2>&1; then
+        deb-systemd-invoke --user stop 'deepin-echoflow-install-*.scope' >/dev/null 2>&1 || true
+        # Retire the legacy EchoFlow-owned loader unit from older packages.
+        deb-systemd-invoke --user disable --now deepin-echoflow-dock-plugin.service >/dev/null 2>&1 || true
+    fi
+
     systemctl list-units --type=service --no-legend --no-pager --plain 'user@*.service' |
     while read -r unit rest; do
         uid=${unit#user@}
@@ -35,10 +42,57 @@ if [ "${1:-}" = remove ] && [ -z "${DPKG_ROOT:-}" ] &&
             printf 'Could not stop the EchoFlow UI for user %s.\n' "$uid" >&2
         fi
     done
-    deb-systemd-invoke --user stop deepin-echoflow.socket deepin-echoflow.service >/dev/null || true
+
+    # Full removal also stops the backend. During upgrade keep it available;
+    # postinst will restart it after the new files have been installed.
+    if [ "${1:-}" = remove ] && command -v deb-systemd-invoke >/dev/null 2>&1; then
+        deb-systemd-invoke --user stop deepin-echoflow.socket deepin-echoflow.service >/dev/null || true
+    fi
 fi
 
 
+# Remove EchoFlow from dde-shell's loader group before its module is replaced
+# or removed. The loader itself remains owned and supervised by dde-shell.
+dock_registration_helper=${ECHOFLOW_DOCK_REGISTRATION_HELPER:-/usr/bin/deepin-echoflow-dock-registration}
+if { [ "${1:-}" = remove ] || [ "${1:-}" = upgrade ]; } &&
+    [ -z "${DPKG_ROOT:-}" ] && [ -x "$dock_registration_helper" ] &&
+    ! systemd-detect-virt --chroot --quiet; then
+    getent passwd |
+    while IFS=: read -r name password uid gid gecos home shell; do
+        case "$uid" in ''|*[!0-9]*) continue ;; esac
+        case "$gid" in ''|*[!0-9]*) continue ;; esac
+        case "$home" in /*) ;; *) continue ;; esac
+        case "$shell" in */nologin|*/false) continue ;; esac
+        [ "$home" != /nonexistent ] || continue
+        [ "$uid" -gt 0 ] || continue
+        if ! timeout 10s setpriv --reuid="$uid" --regid="$gid" --init-groups --reset-env \
+            "$dock_registration_helper" --unregister; then
+            printf 'Could not unregister the EchoFlow Dock plugin for user %s.\n' "$uid" >&2
+        fi
+    done
+
+    # Reload active Dock loader groups so the .so is unmapped before dpkg
+    # removes or replaces it. Logged-out users use the updated DConfig on login.
+    systemctl list-units --type=service --no-legend --no-pager --plain 'user@*.service' |
+    while read -r unit rest; do
+        uid=${unit#user@}
+        uid=${uid%.service}
+        case "$uid" in ''|0|*[!0-9]*) continue ;; esac
+        gid=$(id -g -- "$uid") || continue
+        runtime="/run/user/$uid"
+        if [ -S "$runtime/bus" ]; then
+            if timeout 10s setpriv --reuid="$uid" --regid="$gid" --init-groups --reset-env \
+                env XDG_RUNTIME_DIR="$runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" \
+                /usr/bin/systemctl --user is-active --quiet \
+                    dde-tray-loader@subprojectTrayPlugins.service; then
+                timeout 10s setpriv --reuid="$uid" --regid="$gid" --init-groups --reset-env \
+                    env XDG_RUNTIME_DIR="$runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" \
+                    /usr/bin/systemctl --user restart \
+                    dde-tray-loader@subprojectTrayPlugins.service || true
+            fi
+        fi
+    done
+fi
 
 # Remove old per-user copies for every account, including users without an
 # active user@.service. Those files otherwise override the system XDG entry at
@@ -52,6 +106,20 @@ if { [ "${1:-}" = remove ] || [ "${1:-}" = upgrade ]; } &&
         case "$gid" in ''|*[!0-9]*) continue ;; esac
         case "$home" in /*) ;; *) continue ;; esac
         remove_user_autostart "$uid" "$gid"
+    done
+fi
+
+# Remove old per-user UI autostart copies from the pre-D-Bus-activation
+# package. The Dock plugin now owns the UI lifecycle directly.
+if { [ "${1:-}" = remove ] || [ "${1:-}" = upgrade ]; } &&
+    [ -z "${DPKG_ROOT:-}" ] && ! systemd-detect-virt --chroot --quiet; then
+    getent passwd |
+    while IFS=: read -r name password uid gid gecos home shell; do
+        case "$uid" in ''|0|*[!0-9]*) continue ;; esac
+        case "$gid" in ''|*[!0-9]*) continue ;; esac
+        case "$home" in /*) ;; *) continue ;; esac
+        timeout 10s setpriv --reuid="$uid" --regid="$gid" --init-groups --reset-env \
+            /usr/bin/rm -f -- "$home/.config/autostart/deepin-echoflow-ui-autostart.desktop" || true
     done
 fi
 

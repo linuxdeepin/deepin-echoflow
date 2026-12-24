@@ -387,8 +387,8 @@ void OnboardingSetupController::startItem(SetupItem item)
         }
         break;
     case SetupItem::UiAutostart:
-        // The system-wide XDG entry is gated by completed onboarding. Do not
-        // create a duplicate desktop file under ~/.config/autostart.
+        // The Dock plugin owns UI startup and D-Bus activation. The setup
+        // checklist only records that the UI activation path is available.
         setItemState(SetupItem::UiAutostart, SetupItemState::Succeeded);
         checkForCompletion();
         break;

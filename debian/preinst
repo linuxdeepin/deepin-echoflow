@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Hualet Wang
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+
+# The previously installed package's prerm runs during an upgrade, so it
+# cannot contain this release's cleanup fix. Stop old UI supervisors here,
+# before dpkg replaces the UI executable; prerm repeats this for later upgrades.
+if [ "${1:-}" = upgrade ] && [ -z "${DPKG_ROOT:-}" ] &&
+    ! systemd-detect-virt --chroot --quiet; then
+    if command -v deb-systemd-invoke >/dev/null 2>&1; then
+        deb-systemd-invoke --user stop 'deepin-echoflow-install-*.scope' >/dev/null 2>&1 || true
+    fi
+
+    session_stop_helper=${ECHOFLOW_SESSION_STOP_HELPER:-/usr/bin/deepin-echoflow-session-stop}
+    if [ -x "$session_stop_helper" ]; then
+        systemctl list-units --type=service --no-legend --no-pager --plain 'user@*.service' |
+        while read -r unit rest; do
+            uid=${unit#user@}
+            uid=${uid%.service}
+            case "$uid" in ''|0|*[!0-9]*) continue ;; esac
+            gid=$(id -g -- "$uid") || continue
+            if ! timeout 10s setpriv --reuid="$uid" --regid="$gid" --init-groups --reset-env \
+                "$session_stop_helper"; then
+                printf 'Could not stop the previous EchoFlow UI for user %s.\n' "$uid" >&2
+                exit 1
+            fi
+        done
+    fi
+fi
+
+#DEBHELPER#

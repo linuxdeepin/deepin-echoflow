@@ -73,7 +73,7 @@ the real phrasing used while testing EchoFlow.
 Command pattern:
 
 ```bash
-./build/service/echoflow-service \
+./build/src/service/echoflow-service \
   --transcribe-file ~/.local/share/echoflow/recordings/<sample>.wav \
   --config ~/.config/echoflow/echoflow.conf
 ```
