@@ -1,3 +1,19 @@
+deepin-echoflow (0.2.21) unstable; urgency=medium
+
+  * Show the EchoFlow tray icon through a DDE Dock plugin and activate
+    the voice UI through D-Bus instead of a desktop autostart entry.
+  * Apply changed settings immediately and detect audio input devices
+    through DDE so hot-plugged microphones are picked up without a
+    restart.
+  * Install per-size application icons for the hicolor theme.
+  * Polish confirmed sentences once the polish model becomes ready and
+    keep the live preedit frozen while draining recognition after stop.
+  * Open the settings page for Smart Polish from the enable prompt,
+    persist the automatically selected model after download, and refine
+    the capsule microphone color and 60-second duration label.
+
+ -- Wang Yu <wangyu@uniontech.com>  Thu, 24 Dec 2026 13:37:34 +0800
+
 deepin-echoflow (0.2.20) unstable; urgency=medium
 
   * Rebuild the settings dialog in QML with support for left/right
