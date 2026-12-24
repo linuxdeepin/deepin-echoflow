@@ -3,6 +3,7 @@
 
 #include "CommandClient.h"
 #include "CommitSocket.h"
+#include "common/FeatureState.h"
 #include "ProjectPaths.h"
 #include "ShortcutKeys.h"
 #include "ShortcutCaptureRequest.h"
@@ -173,7 +174,7 @@ public:
         blurTimer_ = instance_->eventLoop().addTimeEvent(
             CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) / 1000, 1,
             [this](fcitx::EventSourceTime *, uint64_t) {
-                firePendingBlur();
+                if (featureEnabled()) firePendingBlur();
                 return true;
             });
         blurTimer_->setEnabled(false);
@@ -189,6 +190,10 @@ public:
         shortcutReleaseTimer_ = instance_->eventLoop().addTimeEvent(
             CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC), 0,
             [this](fcitx::EventSourceTime *, uint64_t) {
+                if (!featureEnabled()) {
+                    disableVoiceInput();
+                    return true;
+                }
                 for (const auto &release : shortcutReleases_.takeExpired(fcitx::now(CLOCK_MONOTONIC))) {
                     consumedShortcutKeys_.erase(release.key);
                     shortcutHoldRequests_.erase(release.key);
@@ -284,14 +289,22 @@ private:
     void handleFocusEvent(fcitx::Event &event, bool focused) {
         auto *icEvent = static_cast<fcitx::InputContextEvent *>(&event);
         fcitx::InputContext *ic = icEvent->inputContext();
+        const bool enabled = featureEnabled();
         if (focused && ic) {
+            // Keep lifetime/focus bookkeeping current while disabled so
+            // re-enabling cannot leave a stale InputContext pointer behind.
+            focusedInputContext_ = ic;
+            if (!enabled) {
+                disableVoiceInput();
+                cancelPendingBlur();
+                return;
+            }
             if (keyboardGestureContext_ && keyboardGestureContext_ != ic) {
                 resetKeyboardGesture();
             }
             if (voicePreeditInputContext_ && voicePreeditInputContext_ != ic) {
                 cancelBoundVoiceSession();
             }
-            focusedInputContext_ = ic;
             if (blurPending_ && ic->program() != pendingBlurProgram_) {
                 // Another program took the focus: a real switch, so the
                 // deferred BLUR fires now instead of after the timeout.
@@ -303,6 +316,11 @@ private:
             return;
         }
         focusedInputContext_ = nullptr;
+        if (!enabled) {
+            disableVoiceInput();
+            cancelPendingBlur();
+            return;
+        }
         // BLUR is deferred, not sent on the spot: Chromium-family apps blur
         // and refocus around clicks and internal focus moves, and the
         // transient half of such a pair must not discard a live recording or
@@ -353,6 +371,9 @@ private:
         auto *icEvent = static_cast<fcitx::InputContextEvent *>(&event);
         fcitx::InputContext *ic = icEvent->inputContext();
         const std::string program = ic->program();
+        if (!created && focusedInputContext_ == ic) {
+            focusedInputContext_ = nullptr;
+        }
         if (!created && keyboardGestureContext_ == ic) {
             resetKeyboardGesture();
         }
@@ -379,6 +400,7 @@ private:
     }
 
     void handleCursorRectChanged(fcitx::Event &event) {
+        if (!featureEnabled()) return;
         auto *icEvent = static_cast<fcitx::InputContextEvent *>(&event);
         if (focusedInputContext_ && icEvent->inputContext() == focusedInputContext_) {
             sendGeometryCommand("CARET", focusedInputContext_);
@@ -430,7 +452,7 @@ private:
     }
 
     void startShortcut(VoiceShortcut shortcut) {
-        if (shortcut == VoiceShortcut::None) return;
+        if (!featureEnabled() || shortcut == VoiceShortcut::None) return;
         const bool handsFree = shortcut == shortcuts_.handsFree;
         if (shortcut != shortcuts_.hold && !handsFree) return;
         auto *ic = focusedInputContext_;
@@ -541,7 +563,36 @@ private:
         }
     }
 
+    bool featureEnabled() {
+        const int64_t now = fcitx::now(CLOCK_MONOTONIC);
+        if (lastFeatureStateCheck_ == 0 || now - lastFeatureStateCheck_ >= 250000) {
+            featureEnabled_ = echoflow::isFeatureEnabled();
+            lastFeatureStateCheck_ = now;
+        }
+        return featureEnabled_;
+    }
+
+    void disableVoiceInput() {
+        if (holdRequest_ != 0) {
+            sendControlCommand("STOP_KEY " + std::to_string(holdRequest_), true);
+        }
+        if (handsFreeRequest_ != 0) {
+            sendControlCommand("STOP_KEY " + std::to_string(handsFreeRequest_), true);
+        }
+        if (hasBoundVoiceSession()) cancelBoundVoiceSession();
+        resetKeyboardGesture();
+        resetHandsFreeSession();
+        consumedModifierMask_ = 0;
+        consumedShortcutKeys_.clear();
+        consumedEndKeys_.clear();
+        shortcutHoldRequests_.clear();
+    }
+
     void handleKeyEvent(fcitx::Event &event) {
+        if (!featureEnabled()) {
+            disableVoiceInput();
+            return;
+        }
         auto &keyEvent = static_cast<fcitx::KeyEvent &>(event);
         const auto key = keyEvent.origKey();
         const bool repeat = keyEvent.rawKey().states().test(fcitx::KeyState::Repeat);
@@ -712,6 +763,11 @@ private:
     void handleMessage(const std::string &text, const sockaddr_un &peer,
                        socklen_t peerLen) {
         Request request = parseRequest(text);
+        if (!featureEnabled() && request.type != Request::Type::Ping) {
+            disableVoiceInput();
+            reply(peer, peerLen, "ERR disabled");
+            return;
+        }
         if (request.type == Request::Type::Ping) {
             reply(peer, peerLen, "PONG");
             return;
@@ -931,6 +987,8 @@ private:
     }
 
     fcitx::Instance *instance_ = nullptr;
+    int64_t lastFeatureStateCheck_ = 0;
+    bool featureEnabled_ = true;
     echoflow::CommitSocket commitSocket_;
     echoflow::VoiceShortcuts shortcuts_;
     VoiceShortcut deferredShortcut_ = VoiceShortcut::None;

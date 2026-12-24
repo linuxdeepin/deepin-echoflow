@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Hualet Wang
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "../fcitx-addon/CommandClient.h"
+#include "../src/fcitx-addon/CommandClient.h"
 
 #include <QtTest>
 #include <QTemporaryDir>

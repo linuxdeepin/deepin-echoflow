@@ -82,6 +82,7 @@ class TestUiActivationServer : public QObject {
 private slots:
     void firstInstanceBecomesPrimary();
     void secondInstanceRequestsActivation();
+    void secondInstanceRequestsGuide();
     void secondInstanceCanSkipActivation();
     void rejectsLegacyPeerWithoutAcknowledgement();
     void rejectsBadOrClosedAcknowledgement_data();
@@ -141,6 +142,32 @@ void TestUiActivationServer::secondInstanceRequestsActivation()
     QCOMPARE(attempt.result, UiActivationServer::Result::ActivatedExisting);
     QVERIFY2(attempt.error.isEmpty(), qPrintable(attempt.error));
     QTRY_COMPARE(activationSpy.count(), 1);
+}
+
+void TestUiActivationServer::secondInstanceRequestsGuide()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("ui.sock"));
+
+    UiActivationServer primary(path);
+    QCOMPARE(primary.acquire(false), UiActivationServer::Result::Primary);
+    QSignalSpy activationSpy(&primary, &UiActivationServer::activateRequested);
+    QSignalSpy guideSpy(&primary, &UiActivationServer::guideRequested);
+
+    ActivationAttempt attempt;
+    ScopedThread secondary(QThread::create([&] {
+        UiActivationServer client(path);
+        attempt.result = client.acquire(UiActivationServer::Request::Guide, &attempt.error);
+    }));
+    QSignalSpy finishedSpy(secondary.get(), &QThread::finished);
+    secondary.start();
+    QTRY_COMPARE_WITH_TIMEOUT(finishedSpy.count(), 1, 1500);
+    QVERIFY(secondary.wait(100));
+    QCOMPARE(attempt.result, UiActivationServer::Result::ActivatedExisting);
+    QVERIFY2(attempt.error.isEmpty(), qPrintable(attempt.error));
+    QCOMPARE(activationSpy.count(), 0);
+    QTRY_COMPARE(guideSpy.count(), 1);
 }
 
 void TestUiActivationServer::secondInstanceCanSkipActivation()

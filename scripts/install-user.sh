@@ -3,9 +3,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
-ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 PREFIX="${PREFIX:-$HOME/.local}"
 STATE_DIR="${STATE_DIR:-$HOME/.local/share/deepin-echoflow}"
+DATA_ROOT="$HOME/.local/share"
+if [[ "${XDG_DATA_HOME:-}" == /* ]]; then
+  DATA_ROOT="$XDG_DATA_HOME"
+fi
+DBUS_USER_SERVICE_DIR="$DATA_ROOT/dbus-1/services"
 CONFIG_ROOT="$HOME/.config"
 if [[ "${XDG_CONFIG_HOME:-}" == /* ]]; then
   CONFIG_ROOT="$XDG_CONFIG_HOME"
@@ -58,13 +63,14 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-mkdir -p "$STATE_DIR" "$CONFIG_DIR" "$SYSTEMD_USER_DIR"
+mkdir -p "$STATE_DIR" "$CONFIG_DIR" "$SYSTEMD_USER_DIR" "$DBUS_USER_SERVICE_DIR"
 
 cmake -S "$ROOT_DIR" -B "$BUILD_DIR" \
   -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
   -DCMAKE_INSTALL_PREFIX="$PREFIX" \
   -DCMAKE_INSTALL_SYSCONFDIR="$PREFIX/etc" \
-  -DECHOFLOW_BUILD_TESTS=OFF
+  -DECHOFLOW_BUILD_TESTS=OFF \
+  -DECHOFLOW_INSTALL_DOCK_PLUGIN=OFF
 cmake --build "$BUILD_DIR" -j "$JOBS"
 
 # Remove the legacy boot-enabled service before replacing its unit. Otherwise
@@ -73,6 +79,8 @@ cmake --build "$BUILD_DIR" -j "$JOBS"
 # Stop the previous project name before replacing its launchers/addon.
 systemctl --user disable --now echoflow.socket echoflow.service echoflow-ui.service 2>/dev/null || true
 systemctl --user disable --now deepin-echoflow.service 2>/dev/null || true
+# Remove the dedicated loader unit used by an earlier Dock integration.
+systemctl --user disable --now deepin-echoflow-dock-plugin.service 2>/dev/null || true
 systemctl --user stop deepin-echoflow.socket 2>/dev/null || true
 
 systemctl --user disable --now deepin-echoflow-ui.service 2>/dev/null || true
@@ -80,12 +88,17 @@ systemctl --user disable --now deepin-echoflow-ui.service 2>/dev/null || true
 "$ROOT_DIR/scripts/deepin-echoflow-clear-qml-cache"
 
 cmake --install "$BUILD_DIR"
+# User-installed prefixes outside XDG_DATA_HOME are not in the session bus
+# activation search path, so also publish the service descriptor there.
+install -m 0644 "$BUILD_DIR/org.deepin.EchoFlow.UI.service" \
+  "$DBUS_USER_SERVICE_DIR/org.deepin.EchoFlow.UI.service"
 
 # Remove superseded entry points so Fcitx and the desktop load one version.
 rm -f "$SYSTEMD_USER_DIR/echoflow.service" "$SYSTEMD_USER_DIR/echoflow.socket" \
       "$SYSTEMD_USER_DIR/echoflow-ui.service"
 # Remove the old per-user desktop copy. Debian owns the single system entry.
 rm -f "$AUTOSTART_DIR/deepin-echoflow-autostart.desktop" \
+      "$AUTOSTART_DIR/deepin-echoflow-ui-autostart.desktop" \
       "$AUTOSTART_DIR/echoflow-autostart.desktop"
 rm -f "$HOME/.local/share/fcitx5/addon/echoflow.conf" \
       "$PREFIX/share/fcitx5/addon/echoflow.conf"
@@ -145,7 +158,7 @@ fi
 FCITX_ADDON_DIR="$HOME/.local/share/fcitx5/addon"
 mkdir -p "$FCITX_ADDON_DIR"
 sed "s|^Library=.*|Library=${ADDON_LIB%.so}|" \
-  "$ROOT_DIR/fcitx-addon/deepin-echoflow.conf.in" > "$FCITX_ADDON_DIR/deepin-echoflow.conf"
+  "$ROOT_DIR/src/fcitx-addon/deepin-echoflow.conf.in" > "$FCITX_ADDON_DIR/deepin-echoflow.conf"
 
 install -m 0644 "$BUILD_DIR/systemd/user/deepin-echoflow.service" "$SYSTEMD_USER_DIR/deepin-echoflow.service"
 install -m 0644 "$BUILD_DIR/systemd/user/deepin-echoflow.socket" "$SYSTEMD_USER_DIR/deepin-echoflow.socket"
@@ -164,9 +177,10 @@ if [[ "$START_SERVICES" == "1" ]]; then
 fi
 
 echo "deepin-echoflow installed."
+echo "The user-prefix installation does not install the system DDE Dock plugin."
 echo "Config: $CONFIG_FILE"
 echo "Fcitx addon: $FCITX_ADDON_DIR/deepin-echoflow.conf"
 if [[ "$START_SERVICES" == "0" ]]; then
-  echo "Start UI and activation socket later: $PREFIX/bin/deepin-echoflow-session-start"
+  echo "Start activation socket later: $PREFIX/bin/deepin-echoflow-session-start"
   echo "Then reload Fcitx: fcitx5 -rd"
 fi

@@ -23,6 +23,28 @@ fi
 
 #DEBHELPER#
 
+# Register the module with the dde-shell-owned tray-loader group for every
+# local account. The DConfig value persists while users are logged out; active
+# sessions reload the group below, and future dde-shell sessions load it at
+# normal startup.
+dock_registration_helper=${ECHOFLOW_DOCK_REGISTRATION_HELPER:-/usr/bin/deepin-echoflow-dock-registration}
+if [ "${1:-}" = configure ] && [ -z "${DPKG_ROOT:-}" ] &&
+    [ -x "$dock_registration_helper" ] && ! systemd-detect-virt --chroot --quiet; then
+    getent passwd |
+    while IFS=: read -r name password uid gid gecos home shell; do
+        case "$uid" in ''|*[!0-9]*) continue ;; esac
+        case "$gid" in ''|*[!0-9]*) continue ;; esac
+        case "$home" in /*) ;; *) continue ;; esac
+        case "$shell" in */nologin|*/false) continue ;; esac
+        [ "$home" != /nonexistent ] || continue
+        [ "$uid" -gt 0 ] || continue
+        if ! timeout 10s setpriv --reuid="$uid" --regid="$gid" --init-groups --reset-env \
+            "$dock_registration_helper" --register; then
+            printf 'Could not register the EchoFlow Dock plugin for user %s.\n' "$uid" >&2
+        fi
+    done
+fi
+
 if [ "${1:-}" = configure ] && [ -z "${DPKG_ROOT:-}" ] &&
     command -v systemd-run >/dev/null 2>&1 && ! systemd-detect-virt --chroot --quiet; then
     # Dispatch as the desktop user, independently of dpkg. The launcher

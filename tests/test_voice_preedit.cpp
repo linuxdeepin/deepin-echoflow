@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Hualet Wang
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "../fcitx-addon/VoiceInputPolicy.h"
-#include "../fcitx-addon/VoicePreedit.h"
+#include "../src/fcitx-addon/VoiceInputPolicy.h"
+#include "../src/fcitx-addon/VoicePreedit.h"
 
 #include <QtTest/QtTest>
 

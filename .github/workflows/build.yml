@@ -46,6 +46,7 @@ jobs:
             libdtk6declarative-dev \
             libdtk6core-bin \
             desktop-file-utils \
+            dde-tray-loader-dev \
             libfcitx5core-dev \
             libopenblas-dev \
             libsamplerate0-dev \

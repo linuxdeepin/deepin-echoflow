@@ -17,7 +17,7 @@ NEW_ENTRY = AUTOSTART_DIR / "deepin-echoflow-autostart.desktop"
 DESKTOP_ENTRY = "[Desktop Entry]\nType=Application\nName=EchoFlow\nExec=/bin/true\n"
 
 
-def build_package(work, name, entry, extra_control="", postinst=None):
+def build_package(work, name, entry=None, extra_control="", postinst=None):
     staging = work / name
     metadata = staging / "DEBIAN"
     metadata.mkdir(parents=True)
@@ -27,10 +27,10 @@ def build_package(work, name, entry, extra_control="", postinst=None):
         f"Description: EchoFlow autostart test fixture\n{extra_control}",
         encoding="utf-8",
     )
-    (metadata / "conffiles").write_text(f"/{entry}\n", encoding="utf-8")
-    (staging / entry).parent.mkdir(parents=True)
-    desktop = DESKTOP_ENTRY + ("NoDisplay=true\n" if entry == NEW_ENTRY else "")
-    (staging / entry).write_text(desktop, encoding="utf-8")
+    if entry is not None:
+        (metadata / "conffiles").write_text(f"/{entry}\n", encoding="utf-8")
+        (staging / entry).parent.mkdir(parents=True)
+        (staging / entry).write_text(DESKTOP_ENTRY, encoding="utf-8")
     if postinst is not None:
         script = metadata / "postinst"
         script.write_text(postinst, encoding="utf-8")
@@ -73,8 +73,8 @@ def main():
             if line.startswith(("Conflicts:", "Replaces:", "Provides:"))
         )
         new_deb = build_package(
-            work, "deepin-echoflow", NEW_ENTRY, relationships,
-            (ROOT / "debian/postinst").read_text(encoding="utf-8"),
+            work, "deepin-echoflow", extra_control=relationships,
+            postinst=(ROOT / "debian/postinst").read_text(encoding="utf-8"),
         )
 
         upgrade = work / "upgrade"
@@ -88,7 +88,7 @@ def main():
         backups = list(old_entry.parent.glob(f"{old_entry.name}.bak.*"))
         assert len(backups) == 1, "old conffile was not backed up once"
         assert backups[0].read_text(encoding="utf-8") == custom_content
-        assert "NoDisplay=true\n" in (upgrade / NEW_ENTRY).read_text(encoding="utf-8")
+        assert not (upgrade / NEW_ENTRY).exists(), "new package still installs desktop autostart"
         install(upgrade, new_deb)
         assert list(old_entry.parent.glob(f"{old_entry.name}.bak.*")) == backups
 

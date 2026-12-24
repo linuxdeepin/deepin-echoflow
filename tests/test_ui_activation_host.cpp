@@ -44,6 +44,7 @@ class TestUiActivationHost : public QObject {
 
 private slots:
     void servesActivationWhileOwnerThreadIsBlocked();
+    void forwardsGuideRequest();
     void rejectsRepeatedAcquire();
     void cleanupPathsJoinWorker();
 };
@@ -77,6 +78,31 @@ void TestUiActivationHost::servesActivationWhileOwnerThreadIsBlocked()
     QVERIFY2(secondaryError.isEmpty(), qPrintable(secondaryError));
     QCOMPARE(activationSpy.count(), 0);
     QTRY_COMPARE(activationSpy.count(), 1);
+}
+
+void TestUiActivationHost::forwardsGuideRequest()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("ui.sock"));
+    UiActivationHost primary(path);
+    QCOMPARE(primary.acquire(UiActivationServer::Request::None),
+             UiActivationServer::Result::Primary);
+    QSignalSpy guideSpy(&primary, &UiActivationHost::guideRequested);
+    QSignalSpy activationSpy(&primary, &UiActivationHost::activateRequested);
+
+    UiActivationServer::Result secondaryResult = UiActivationServer::Result::Failed;
+    QString secondaryError;
+    ScopedThread secondary(QThread::create([&] {
+        UiActivationServer client(path);
+        secondaryResult = client.acquire(UiActivationServer::Request::Guide, &secondaryError);
+    }));
+    secondary.start();
+    QVERIFY(secondary.wait(1500));
+    QCOMPARE(secondaryResult, UiActivationServer::Result::ActivatedExisting);
+    QVERIFY2(secondaryError.isEmpty(), qPrintable(secondaryError));
+    QTRY_COMPARE(guideSpy.count(), 1);
+    QCOMPARE(activationSpy.count(), 0);
 }
 
 void TestUiActivationHost::rejectsRepeatedAcquire()

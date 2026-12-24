@@ -12,6 +12,15 @@ TEST_LOG="$TEST_ROOT/commands.log"
 mkdir -p "$FAKE_BIN"
 export TEST_LOG
 
+# Exercise inherited XDG paths without touching the desktop user's data/cache.
+export XDG_DATA_HOME="$TEST_ROOT/inherited-data"
+export XDG_CACHE_HOME="$TEST_ROOT/inherited-cache"
+inherited_service="$XDG_DATA_HOME/dbus-1/services/org.deepin.EchoFlow.UI.service"
+inherited_cache="$XDG_CACHE_HOME/deepin/deepin-echoflow-ui/preserved"
+mkdir -p "$(dirname "$inherited_service")" "$(dirname "$inherited_cache")"
+printf 'preserve inherited activation service\n' > "$inherited_service"
+printf 'preserve inherited cache\n' > "$inherited_cache"
+
 cat > "$FAKE_BIN/cmake" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -30,10 +39,12 @@ if [[ "${1:-}" == "-S" ]]; then
   mkdir -p "$build_dir/systemd/user"
   : > "$build_dir/systemd/user/deepin-echoflow.service"
   : > "$build_dir/systemd/user/deepin-echoflow.socket"
-  sed "s|@CMAKE_INSTALL_FULL_BINDIR@|$PREFIX/bin|g" \
-    "$2/ui-host/deepin-echoflow-autostart.desktop.in" > "$build_dir/deepin-echoflow-autostart.desktop"
+  printf '[D-BUS Service]\nName=org.deepin.EchoFlow.UI\nExec="%s/bin/deepin-echoflow-ui"\n' "$PREFIX" \
+    > "$build_dir/org.deepin.EchoFlow.UI.service"
 elif [[ "${1:-}" == "--install" ]]; then
-  mkdir -p "$PREFIX/bin" "$PREFIX/lib/fcitx5"
+  mkdir -p "$PREFIX/bin" "$PREFIX/lib/fcitx5" "$PREFIX/share/dbus-1/services"
+  cp "$BUILD_DIR/org.deepin.EchoFlow.UI.service" \
+    "$PREFIX/share/dbus-1/services/org.deepin.EchoFlow.UI.service"
   : > "$PREFIX/bin/deepin-echoflow-service"
   : > "$PREFIX/bin/deepin-echoflow-ui"
   cat > "$PREFIX/bin/deepin-echoflow-session-start" <<'SCRIPT'
@@ -92,13 +103,14 @@ run_install() {
   PREFIX="$home/prefix with spaces" \
   STATE_DIR="$home/state" \
   XDG_CONFIG_HOME="$home/xdg-config" \
+  XDG_DATA_HOME="$home/xdg-data" \
   XDG_CACHE_HOME="$home/cache" \
   SYSTEMD_USER_DIR="$home/systemd" \
   AUTOSTART_DIR="$home/autostart" \
   DISPLAY= WAYLAND_DISPLAY= \
   BUILD_DIR="$home/build with spaces" \
   PATH="$FAKE_BIN:/usr/bin:/bin" \
-    bash "$ROOT/install-user.sh" "$@"
+    bash "$ROOT/scripts/install-user.sh" "$@"
 }
 
 DEFAULT_HOME="$TEST_ROOT/default-home"
@@ -106,6 +118,8 @@ mkdir -p "$DEFAULT_HOME/cache/deepin/deepin-echoflow-ui"
 printf stale > "$DEFAULT_HOME/cache/deepin/deepin-echoflow-ui/stale.qmlc"
 : > "$TEST_LOG"
 default_output="$(run_install "$DEFAULT_HOME")"
+[[ -f "$DEFAULT_HOME/xdg-data/dbus-1/services/org.deepin.EchoFlow.UI.service" ]] \
+  || fail "UI D-Bus activation service not installed in XDG_DATA_HOME"
 [[ ! -e "$DEFAULT_HOME/cache/deepin/deepin-echoflow-ui" ]] \
   || fail "user install did not remove the old QML disk cache"
 default_config="$DEFAULT_HOME/xdg-config/deepin/deepin-echoflow/deepin-echoflow.conf"
@@ -137,7 +151,7 @@ assert_logged "systemctl --user disable --now deepin-echoflow.service"
 assert_logged "systemctl --user stop deepin-echoflow.socket"
 assert_not_logged "deepin-echoflow-session-start"
 assert_not_logged "fcitx5 -rd"
-grep -qF 'Start UI and activation socket later:' <<< "$no_start_output" || fail "no-start guidance missing"
+grep -qF 'Start activation socket later:' <<< "$no_start_output" || fail "no-start guidance missing"
 
 FAIL_HOME="$TEST_ROOT/failure-home"
 : > "$TEST_LOG"
@@ -170,10 +184,17 @@ printf 'existing model\n' > "$UPGRADE_CONFIG/echoflow/qwen3-asr-0.6b/model.gguf"
 printf '[Desktop Entry]\nNoDisplay=false\n' > "$UPGRADE_HOME/autostart/deepin-echoflow-autostart.desktop"
 : > "$TEST_LOG"
 upgrade_output="$(env -u CONFIG_DIR HOME="$UPGRADE_HOME" XDG_CONFIG_HOME="$UPGRADE_CONFIG" \
+  XDG_DATA_HOME="$UPGRADE_HOME/xdg-data" XDG_CACHE_HOME="$UPGRADE_HOME/cache" \
   PREFIX="$UPGRADE_PREFIX" STATE_DIR="$UPGRADE_HOME/state" \
   SYSTEMD_USER_DIR="$UPGRADE_HOME/systemd" AUTOSTART_DIR="$UPGRADE_HOME/autostart" \
   DISPLAY= WAYLAND_DISPLAY= BUILD_DIR="$UPGRADE_HOME/build" \
-  PATH="$FAKE_BIN:/usr/bin:/bin" bash "$ROOT/install-user.sh" --no-start)"
+  PATH="$FAKE_BIN:/usr/bin:/bin" bash "$ROOT/scripts/install-user.sh" --no-start)"
+[[ -f "$UPGRADE_HOME/xdg-data/dbus-1/services/org.deepin.EchoFlow.UI.service" ]] \
+  || fail "upgrade did not install activation service into its isolated data directory"
+grep -qFx 'preserve inherited activation service' "$inherited_service" \
+  || fail "installer test modified inherited D-Bus activation service"
+grep -qFx 'preserve inherited cache' "$inherited_cache" \
+  || fail "installer test removed inherited QML cache"
 grep -qFx 'existing user config' "$UPGRADE_CONFIG/echoflow/echoflow.conf" || fail "legacy config changed"
 grep -qFx 'existing model' "$UPGRADE_CONFIG/echoflow/qwen3-asr-0.6b/model.gguf" || fail "legacy model changed"
 grep -qF "Config: $UPGRADE_CONFIG/echoflow/echoflow.conf" <<< "$upgrade_output" || fail "legacy config not selected"
@@ -200,27 +221,34 @@ mkdir -p \
   "$UNINSTALL_HOME/state" \
   "$UNINSTALL_HOME/.config/deepin/deepin-echoflow" \
   "$UNINSTALL_HOME/.config/deepin-echoflow" \
-  "$UNINSTALL_HOME/.config/autostart"
+  "$UNINSTALL_HOME/custom-xdg/autostart" \
+  "$UNINSTALL_HOME/custom-xdg-data/dbus-1/services"
 : > "$UNINSTALL_PREFIX/share/applications/deepin-echoflow.desktop"
 : > "$UNINSTALL_PREFIX/share/icons/hicolor/scalable/apps/deepin-echoflow.svg"
 : > "$UNINSTALL_PREFIX/share/icons/hicolor/48x48/apps/deepin-echoflow.svg"
 : > "$UNINSTALL_HOME/state/preserved"
 : > "$UNINSTALL_HOME/.config/deepin/deepin-echoflow/preserved"
 : > "$UNINSTALL_HOME/.config/deepin-echoflow/preserved"
-: > "$UNINSTALL_HOME/.config/autostart/deepin-echoflow-autostart.desktop"
+UNINSTALL_XDG_CONFIG="$UNINSTALL_HOME/custom-xdg"
+UNINSTALL_XDG_DATA="$UNINSTALL_HOME/custom-xdg-data"
+: > "$UNINSTALL_XDG_CONFIG/autostart/deepin-echoflow-ui-autostart.desktop"
+: > "$UNINSTALL_XDG_DATA/dbus-1/services/org.deepin.EchoFlow.UI.service"
 : > "$TEST_LOG"
 HOME="$UNINSTALL_HOME" \
+XDG_CONFIG_HOME="$UNINSTALL_XDG_CONFIG" \
+XDG_DATA_HOME="$UNINSTALL_XDG_DATA" \
 PREFIX="$UNINSTALL_PREFIX" \
 STATE_DIR="$UNINSTALL_HOME/state" \
 SYSTEMD_USER_DIR="$UNINSTALL_HOME/systemd" \
 PATH="$FAKE_BIN:/usr/bin:/bin" \
-  bash "$ROOT/uninstall-user.sh" > "$TEST_ROOT/uninstall.out"
+  bash "$ROOT/scripts/uninstall-user.sh" > "$TEST_ROOT/uninstall.out"
 [[ ! -e "$UNINSTALL_PREFIX/share/applications/deepin-echoflow.desktop" ]] || fail "desktop entry not removed"
 [[ ! -e "$UNINSTALL_PREFIX/share/icons/hicolor/scalable/apps/deepin-echoflow.svg" ]] || fail "legacy scalable icon not removed"
 [[ ! -e "$UNINSTALL_PREFIX/share/icons/hicolor/48x48/apps/deepin-echoflow.svg" ]] || fail "size-specific icon not removed"
 [[ -e "$UNINSTALL_HOME/state/preserved" ]] || fail "state was removed"
 [[ -e "$UNINSTALL_HOME/.config/deepin/deepin-echoflow/preserved" ]] || fail "config was removed"
 [[ -e "$UNINSTALL_HOME/.config/deepin-echoflow/preserved" ]] || fail "legacy config was removed"
-[[ ! -e "$UNINSTALL_HOME/.config/autostart/deepin-echoflow-autostart.desktop" ]] || fail "autostart entry was not removed"
+[[ ! -e "$UNINSTALL_XDG_CONFIG/autostart/deepin-echoflow-ui-autostart.desktop" ]] || fail "XDG autostart entry was not removed"
+[[ ! -e "$UNINSTALL_XDG_DATA/dbus-1/services/org.deepin.EchoFlow.UI.service" ]] || fail "XDG D-Bus activation service was not removed"
 
 echo "ok   - executable install and uninstall behavior"

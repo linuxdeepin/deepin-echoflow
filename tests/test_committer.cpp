@@ -4,7 +4,7 @@
 #include <QtTest/QtTest>
 
 #include "Committer.h"
-#include "../fcitx-addon/CommitSocket.h"
+#include "../src/fcitx-addon/CommitSocket.h"
 
 #include <cerrno>
 #include <poll.h>

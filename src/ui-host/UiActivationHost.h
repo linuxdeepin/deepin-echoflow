@@ -17,11 +17,19 @@ public:
     explicit UiActivationHost(QString socketPath, QObject *parent = nullptr);
     ~UiActivationHost() override;
 
-    UiActivationServer::Result acquire(bool requestActivation,
+    UiActivationServer::Result acquire(UiActivationServer::Request request,
                                        QString *error = nullptr);
+    UiActivationServer::Result acquire(bool requestActivation,
+                                       QString *error = nullptr)
+    {
+        return acquire(requestActivation ? UiActivationServer::Request::Activate
+                                         : UiActivationServer::Request::None,
+                       error);
+    }
 
 signals:
     void activateRequested();
+    void guideRequested();
 
 private:
     QString socketPath_;

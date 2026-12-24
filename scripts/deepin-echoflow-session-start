@@ -156,8 +156,13 @@ if [ "$restart_service" -eq 1 ]; then
 fi
 
 systemctl --user start deepin-echoflow.socket
-
 if [ "$after_install" -eq 1 ]; then
+    # EchoFlow is registered in dde-shell's standard subproject tray-loader
+    # group. Reload it only when dde-shell already owns a live loader; otherwise
+    # its normal startup will read the updated DConfig list.
+    if systemctl --user is-active --quiet dde-tray-loader@subprojectTrayPlugins.service; then
+        systemctl --user restart dde-tray-loader@subprojectTrayPlugins.service
+    fi
     # Retire a previous package's supervisor before its UI can respawn, then
     # remove that user's stale Qt QML cache before starting the replacement.
     "$(dirname "$0")/deepin-echoflow-session-stop"
@@ -185,6 +190,24 @@ if [ "$after_install" -eq 1 ]; then
             echo "Could not check whether Fcitx5 is running. Check the input method in your desktop session." >&2
             ;;
     esac
+fi
+
+# Keep the backend activation socket available independently of the Dock/UI
+# choice, but don't spawn or respawn the frontend while EchoFlow is disabled.
+feature_disabled() {
+    local config_home feature_state
+    if [[ "${XDG_CONFIG_HOME:-}" == /* ]]; then
+        config_home=$XDG_CONFIG_HOME
+    else
+        config_home="${HOME:-/tmp}/.config"
+    fi
+    feature_state="$config_home/deepin/deepin-echoflow/feature-enabled"
+    [ -r "$feature_state" ] &&
+        [ "$(head -n 1 "$feature_state" 2>/dev/null || true)" = 0 ]
+}
+
+if [ "$socket_only" -eq 0 ] && feature_disabled; then
+    exit 0
 fi
 
 if [ "$socket_only" -eq 1 ]; then
@@ -274,6 +297,9 @@ if [ -n "$session" ]; then
     session_watch_pid=$!
 fi
 while :; do
+    if feature_disabled; then
+        exit 0
+    fi
     [[ -x "$ui" ]] || exit 0
     "$ui" 9>&- &
     ui_pid=$!
@@ -282,5 +308,8 @@ while :; do
         exit 0
     fi
     ui_pid=
+    if feature_disabled; then
+        exit 0
+    fi
     sleep 1
 done

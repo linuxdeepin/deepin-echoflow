@@ -26,6 +26,9 @@ UiActivationHost::UiActivationHost(QString socketPath, QObject *parent)
             connect(server_, &UiActivationServer::activateRequested,
                     this, &UiActivationHost::activateRequested,
                     Qt::QueuedConnection);
+            connect(server_, &UiActivationServer::guideRequested,
+                    this, &UiActivationHost::guideRequested,
+                    Qt::QueuedConnection);
         },
         Qt::BlockingQueuedConnection);
     if (!invoked || !server_) {
@@ -53,7 +56,7 @@ UiActivationHost::~UiActivationHost()
     server_ = nullptr;
 }
 
-UiActivationServer::Result UiActivationHost::acquire(bool requestActivation,
+UiActivationServer::Result UiActivationHost::acquire(UiActivationServer::Request request,
                                                       QString *error)
 {
     QMutexLocker locker(&acquireMutex_);
@@ -82,8 +85,8 @@ UiActivationServer::Result UiActivationHost::acquire(bool requestActivation,
     QString workerError;
     const bool invoked = QMetaObject::invokeMethod(
         workerContext_,
-        [this, requestActivation, &result, &workerError] {
-            result = server_->acquire(requestActivation, &workerError);
+        [this, request, &result, &workerError] {
+            result = server_->acquire(request, &workerError);
         },
         Qt::BlockingQueuedConnection);
     if (!invoked) {

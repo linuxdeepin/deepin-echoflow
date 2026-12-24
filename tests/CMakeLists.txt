@@ -9,54 +9,67 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
     set(CMAKE_AUTOMOC ON)
 
-    find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Test Widgets Qml Quick)
+    find_package(Qt6 REQUIRED COMPONENTS Core DBus Gui Network Test Widgets Qml Quick)
     find_package(Dtk6 COMPONENTS Widget Gui Declarative REQUIRED)
     enable_testing()
 
     add_executable(test_logging_rules test_logging_rules.cpp)
     target_include_directories(test_logging_rules PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
     target_link_libraries(test_logging_rules PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME test_logging_rules COMMAND test_logging_rules)
+    add_executable(test_feature_state test_feature_state.cpp)
+    target_include_directories(test_feature_state PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    target_link_libraries(test_feature_state PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME test_feature_state COMMAND test_feature_state)
 
     add_executable(test_onboarding_state
         test_onboarding_state.cpp
-        ../ui-host/OnboardingState.cpp)
+        ../src/ui-host/OnboardingState.cpp)
     target_include_directories(test_onboarding_state PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
     target_link_libraries(test_onboarding_state PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME test_onboarding_state COMMAND test_onboarding_state)
 
+    add_executable(test_ui_dbus_adaptor
+        test_ui_dbus_adaptor.cpp
+        ../src/ui-host/UiDbusAdaptor.cpp)
+    target_include_directories(test_ui_dbus_adaptor PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
+    target_link_libraries(test_ui_dbus_adaptor PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
+    add_test(NAME test_ui_dbus_adaptor COMMAND test_ui_dbus_adaptor)
+
     add_executable(test_ui_activation_server
         test_ui_activation_server.cpp
-        ../ui-host/UiActivationServer.cpp)
+        ../src/ui-host/UiActivationServer.cpp)
     target_include_directories(test_ui_activation_server PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
     target_link_libraries(test_ui_activation_server PRIVATE
         Qt6::Core Qt6::Network Qt6::Test)
     add_test(NAME test_ui_activation_server COMMAND test_ui_activation_server)
 
     add_executable(test_ui_activation_host
         test_ui_activation_host.cpp
-        ../ui-host/UiActivationHost.cpp
-        ../ui-host/UiActivationServer.cpp)
+        ../src/ui-host/UiActivationHost.cpp
+        ../src/ui-host/UiActivationServer.cpp)
     target_include_directories(test_ui_activation_host PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
     target_link_libraries(test_ui_activation_host PRIVATE
         Qt6::Core Qt6::Network Qt6::Test)
     add_test(NAME test_ui_activation_host COMMAND test_ui_activation_host)
 
     add_executable(test_onboarding_setup_controller
         test_onboarding_setup_controller.cpp
-        ../ui-host/ModelSetupAdapter.cpp
-        ../ui-host/ModelDownloadCoordinator.cpp
-        ../ui-host/ModelDownloader.cpp
-        ../ui-host/OnboardingSetupController.cpp
-        ../ui-host/SetupCommandRunner.cpp
-        ../ui-host/OnboardingState.cpp)
+        ../src/ui-host/ModelSetupAdapter.cpp
+        ../src/ui-host/ModelDownloadCoordinator.cpp
+        ../src/ui-host/ModelDownloader.cpp
+        ../src/ui-host/OnboardingSetupController.cpp
+        ../src/ui-host/SetupCommandRunner.cpp
+        ../src/ui-host/OnboardingState.cpp)
     target_include_directories(test_onboarding_setup_controller PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host
-        ${CMAKE_CURRENT_SOURCE_DIR}/../service)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/service)
     target_link_libraries(test_onboarding_setup_controller PRIVATE
         Qt6::Core Qt6::Network Qt6::Test)
     add_test(NAME test_onboarding_setup_controller
@@ -64,14 +77,14 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 
     add_executable(test_onboarding_dialog
         test_onboarding_dialog.cpp
-        ../ui-host/onboarding.qrc
-        ../ui-host/OnboardingDialog.cpp
-        ../ui-host/OnboardingSetupController.cpp
-        ../ui-host/SetupCommandRunner.cpp
-        ../ui-host/OnboardingState.cpp)
+        ../src/ui-host/onboarding.qrc
+        ../src/ui-host/OnboardingDialog.cpp
+        ../src/ui-host/OnboardingSetupController.cpp
+        ../src/ui-host/SetupCommandRunner.cpp
+        ../src/ui-host/OnboardingState.cpp)
     set_property(TARGET test_onboarding_dialog PROPERTY AUTORCC ON)
     target_include_directories(test_onboarding_dialog PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
     target_link_libraries(test_onboarding_dialog PRIVATE
         Qt6::Core Qt6::Test Qt6::Widgets Qt6::Qml Qt6::Quick
     Dtk6::Widget Dtk6::Gui Dtk6::Declarative)
@@ -86,13 +99,13 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     endif()
     add_executable(test_capsule_controller
         test_capsule_controller.cpp
-        ../ui-host/icons.qrc
-        ../ui-host/CapsuleController.cpp
-        ../ui-host/SmartPolishPromptController.cpp
-        ../ui-host/ScreenGeometry.cpp)
+        ../src/ui-host/icons.qrc
+        ../src/ui-host/CapsuleController.cpp
+        ../src/ui-host/SmartPolishPromptController.cpp
+        ../src/ui-host/ScreenGeometry.cpp)
     set_property(TARGET test_capsule_controller PROPERTY AUTORCC ON)
     target_include_directories(test_capsule_controller PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
     target_link_libraries(test_capsule_controller PRIVATE
         Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test Dtk6::Gui Dtk6::Core)
     add_test(NAME test_capsule_controller COMMAND test_capsule_controller)
@@ -100,9 +113,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         ENVIRONMENT "QT_QPA_PLATFORM=${capsule_test_platform};QT_QUICK_BACKEND=software")
     add_executable(test_long_press_detector
         test_long_press_detector.cpp
-        ../ui-host/LongPressDetector.cpp)
+        ../src/ui-host/LongPressDetector.cpp)
     target_include_directories(test_long_press_detector PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
     target_link_libraries(test_long_press_detector PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME test_long_press_detector COMMAND test_long_press_detector)
     return()
@@ -127,10 +140,32 @@ add_test(NAME compare_denoise_tests
 
 add_executable(test_logging_rules test_logging_rules.cpp)
 target_include_directories(test_logging_rules PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
 target_link_libraries(test_logging_rules PRIVATE Qt6::Core Qt6::Test)
 echoflow_enable_dead_strip(test_logging_rules)
 add_test(NAME test_logging_rules COMMAND test_logging_rules)
+
+add_executable(test_feature_state test_feature_state.cpp)
+target_include_directories(test_feature_state PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(test_feature_state PRIVATE Qt6::Core Qt6::Test)
+echoflow_enable_dead_strip(test_feature_state)
+add_test(NAME test_feature_state COMMAND test_feature_state)
+
+add_executable(test_dock_plugin
+    test_dock_plugin.cpp
+    ../src/dock-plugin/echoflowdockplugin.cpp
+    ../src/ui-host/UiDbusAdaptor.cpp
+    ../src/ui-host/DockItemVisibility.cpp
+    ../src/dock-plugin/DockPluginRegistration.cpp)
+target_include_directories(test_dock_plugin PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src ${DDE_DOCK_INCLUDE_DIRS})
+target_link_libraries(test_dock_plugin PRIVATE
+    Qt6::Core Qt6::DBus Qt6::Gui Qt6::Widgets Qt6::Test)
+echoflow_enable_dead_strip(test_dock_plugin)
+add_test(NAME test_dock_plugin COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/run_dbus_test.py $<TARGET_FILE:test_dock_plugin>)
+set_tests_properties(test_dock_plugin PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 set(ECHOFLOW_TESTS
     test_addon_command_client
@@ -170,10 +205,10 @@ foreach(test_target ${ECHOFLOW_TESTS})
 endforeach()
 
 target_sources(test_ui_notifier PRIVATE
-    ../ui-host/UiSocketServer.cpp
-    ../ui-host/CapsuleController.cpp
-    ../ui-host/ScreenGeometry.cpp)
-target_include_directories(test_ui_notifier PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+    ../src/ui-host/UiSocketServer.cpp
+    ../src/ui-host/CapsuleController.cpp
+    ../src/ui-host/ScreenGeometry.cpp)
+target_include_directories(test_ui_notifier PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
 target_link_libraries(test_ui_notifier PRIVATE Qt6::Gui)
 set_tests_properties(test_ui_notifier PROPERTIES
     TIMEOUT 15 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -185,18 +220,27 @@ add_test(NAME test_voice_preedit COMMAND test_voice_preedit)
 
 add_executable(test_onboarding_state
     test_onboarding_state.cpp
-    ../ui-host/OnboardingState.cpp)
+    ../src/ui-host/OnboardingState.cpp)
 target_include_directories(test_onboarding_state PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
 target_link_libraries(test_onboarding_state PRIVATE Qt6::Core Qt6::Test)
 echoflow_enable_dead_strip(test_onboarding_state)
 add_test(NAME test_onboarding_state COMMAND test_onboarding_state)
 
+add_executable(test_ui_dbus_adaptor
+    test_ui_dbus_adaptor.cpp
+    ../src/ui-host/UiDbusAdaptor.cpp)
+target_include_directories(test_ui_dbus_adaptor PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
+target_link_libraries(test_ui_dbus_adaptor PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
+echoflow_enable_dead_strip(test_ui_dbus_adaptor)
+add_test(NAME test_ui_dbus_adaptor COMMAND test_ui_dbus_adaptor)
+
 add_executable(test_ui_activation_server
     test_ui_activation_server.cpp
-    ../ui-host/UiActivationServer.cpp)
+    ../src/ui-host/UiActivationServer.cpp)
 target_include_directories(test_ui_activation_server PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
 target_link_libraries(test_ui_activation_server PRIVATE
     Qt6::Core Qt6::Network Qt6::Test)
 echoflow_enable_dead_strip(test_ui_activation_server)
@@ -204,10 +248,10 @@ add_test(NAME test_ui_activation_server COMMAND test_ui_activation_server)
 
 add_executable(test_ui_activation_host
     test_ui_activation_host.cpp
-    ../ui-host/UiActivationHost.cpp
-    ../ui-host/UiActivationServer.cpp)
+    ../src/ui-host/UiActivationHost.cpp
+    ../src/ui-host/UiActivationServer.cpp)
 target_include_directories(test_ui_activation_host PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
 target_link_libraries(test_ui_activation_host PRIVATE
     Qt6::Core Qt6::Network Qt6::Test)
 echoflow_enable_dead_strip(test_ui_activation_host)
@@ -215,15 +259,15 @@ add_test(NAME test_ui_activation_host COMMAND test_ui_activation_host)
 
 add_executable(test_onboarding_setup_controller
     test_onboarding_setup_controller.cpp
-    ../ui-host/ModelSetupAdapter.cpp
-    ../ui-host/ModelDownloadCoordinator.cpp
-    ../ui-host/ModelDownloader.cpp
-    ../ui-host/OnboardingSetupController.cpp
-    ../ui-host/SetupCommandRunner.cpp
-    ../ui-host/OnboardingState.cpp)
+    ../src/ui-host/ModelSetupAdapter.cpp
+    ../src/ui-host/ModelDownloadCoordinator.cpp
+    ../src/ui-host/ModelDownloader.cpp
+    ../src/ui-host/OnboardingSetupController.cpp
+    ../src/ui-host/SetupCommandRunner.cpp
+    ../src/ui-host/OnboardingState.cpp)
 target_include_directories(test_onboarding_setup_controller PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host
-    ${CMAKE_CURRENT_SOURCE_DIR}/../service)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/service)
 target_link_libraries(test_onboarding_setup_controller PRIVATE
     Qt6::Core Qt6::Network Qt6::Test)
 echoflow_enable_dead_strip(test_onboarding_setup_controller)
@@ -232,16 +276,16 @@ add_test(NAME test_onboarding_setup_controller
 
 add_executable(test_onboarding_dialog
     test_onboarding_dialog.cpp
-    ../ui-host/icons.qrc
-    ../ui-host/onboarding.qrc
-    ../ui-host/qml.qrc
-    ../ui-host/OnboardingDialog.cpp
-    ../ui-host/OnboardingSetupController.cpp
-    ../ui-host/SetupCommandRunner.cpp
-    ../ui-host/OnboardingState.cpp)
+    ../src/ui-host/icons.qrc
+    ../src/ui-host/onboarding.qrc
+    ../src/ui-host/qml.qrc
+    ../src/ui-host/OnboardingDialog.cpp
+    ../src/ui-host/OnboardingSetupController.cpp
+    ../src/ui-host/SetupCommandRunner.cpp
+    ../src/ui-host/OnboardingState.cpp)
 set_property(TARGET test_onboarding_dialog PROPERTY AUTORCC ON)
 target_include_directories(test_onboarding_dialog PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
 target_link_libraries(test_onboarding_dialog PRIVATE
     Qt6::Core Qt6::Test Qt6::Widgets Qt6::Qml Qt6::Quick
     Dtk6::Widget Dtk6::Gui Dtk6::Declarative)
@@ -257,13 +301,13 @@ if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)
 endif()
 add_executable(test_capsule_controller
     test_capsule_controller.cpp
-    ../ui-host/icons.qrc
-    ../ui-host/CapsuleController.cpp
-    ../ui-host/SmartPolishPromptController.cpp
-    ../ui-host/ScreenGeometry.cpp)
+    ../src/ui-host/icons.qrc
+    ../src/ui-host/CapsuleController.cpp
+    ../src/ui-host/SmartPolishPromptController.cpp
+    ../src/ui-host/ScreenGeometry.cpp)
 set_property(TARGET test_capsule_controller PROPERTY AUTORCC ON)
 target_include_directories(test_capsule_controller PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
 target_link_libraries(test_capsule_controller PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test Dtk6::Gui Dtk6::Core)
 echoflow_enable_dead_strip(test_capsule_controller)
@@ -273,9 +317,9 @@ set_tests_properties(test_capsule_controller PROPERTIES
 
 add_executable(test_long_press_detector
     test_long_press_detector.cpp
-    ../ui-host/LongPressDetector.cpp)
+    ../src/ui-host/LongPressDetector.cpp)
 target_include_directories(test_long_press_detector PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
 target_link_libraries(test_long_press_detector PRIVATE Qt6::Core Qt6::Test)
 echoflow_enable_dead_strip(test_long_press_detector)
 add_test(NAME test_long_press_detector COMMAND test_long_press_detector)
@@ -294,8 +338,8 @@ set_tests_properties(performance_gate_tests PROPERTIES
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 add_executable(test_server_shutdown test_server_shutdown.cpp
-    ../ui-host/ModelUninstallGuard.cpp)
-target_include_directories(test_server_shutdown PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host)
+    ../src/ui-host/ModelUninstallGuard.cpp)
+target_include_directories(test_server_shutdown PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host)
 target_link_libraries(test_server_shutdown PRIVATE echoflow_service Qt6::Core Qt6::Test)
 echoflow_enable_dead_strip(test_server_shutdown)
 add_test(NAME test_server_shutdown COMMAND test_server_shutdown)
@@ -325,23 +369,23 @@ echoflow_enable_dead_strip(live_replay_benchmark)
 
 add_executable(test_model_uninstall
     test_model_uninstall.cpp
-    ../ui-host/EchoFlowSettings.cpp
-    ../ui-host/ModelRowWidget.cpp
-    ../ui-host/ModelUninstallGuard.cpp
-    ../service/ModelUseLock.cpp
-    ../ui-host/SettingsDialog.cpp
-    ../ui-host/SettingsViewModel.cpp
-    ../ui-host/ShortcutCaptureGuard.cpp
-    ../ui-host/SystemShortcutLookup.cpp
-    ../ui-host/ModelDownloadCoordinator.cpp
-    ../ui-host/ModelDownloader.cpp
-    ../ui-host/settings.qrc
-    ../ui-host/icons.qrc
-    ../ui-host/qml.qrc)
+    ../src/ui-host/EchoFlowSettings.cpp
+    ../src/ui-host/ModelRowWidget.cpp
+    ../src/ui-host/ModelUninstallGuard.cpp
+    ../src/service/ModelUseLock.cpp
+    ../src/ui-host/SettingsDialog.cpp
+    ../src/ui-host/SettingsViewModel.cpp
+    ../src/ui-host/ShortcutCaptureGuard.cpp
+    ../src/ui-host/SystemShortcutLookup.cpp
+    ../src/ui-host/ModelDownloadCoordinator.cpp
+    ../src/ui-host/ModelDownloader.cpp
+    ../src/ui-host/settings.qrc
+    ../src/ui-host/icons.qrc
+    ../src/ui-host/qml.qrc)
 set_property(TARGET test_model_uninstall PROPERTY AUTORCC ON)
 target_include_directories(test_model_uninstall PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host
-    ${CMAKE_CURRENT_SOURCE_DIR}/../service)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/service)
 target_compile_definitions(test_model_uninstall PRIVATE ECHOFLOW_TESTING)
 target_link_libraries(test_model_uninstall PRIVATE
     Qt6::Test Qt6::Widgets Qt6::Quick Qt6::Qml Qt6::Network Qt6::DBus
@@ -353,15 +397,15 @@ set_tests_properties(test_model_uninstall PROPERTIES
 if(TARGET Fcitx5::Utils)
     add_executable(test_shortcut_keys test_shortcut_keys.cpp)
     target_include_directories(test_shortcut_keys PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../fcitx-addon
-        ${CMAKE_CURRENT_SOURCE_DIR}/../service)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/fcitx-addon
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/service)
     target_link_libraries(test_shortcut_keys PRIVATE Qt6::Test Fcitx5::Utils)
     add_test(NAME test_shortcut_keys COMMAND test_shortcut_keys)
 endif()
 
-add_executable(test_system_shortcuts test_system_shortcuts.cpp ../ui-host/SystemShortcutLookup.cpp)
+add_executable(test_system_shortcuts test_system_shortcuts.cpp ../src/ui-host/SystemShortcutLookup.cpp)
 target_include_directories(test_system_shortcuts PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../ui-host ${CMAKE_CURRENT_SOURCE_DIR}/../service)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui-host ${CMAKE_CURRENT_SOURCE_DIR}/../src/service)
 target_link_libraries(test_system_shortcuts PRIVATE Qt6::Core Qt6::Test Qt6::DBus)
 add_test(NAME test_system_shortcuts COMMAND test_system_shortcuts)
 set_tests_properties(test_system_shortcuts PROPERTIES TIMEOUT 15)

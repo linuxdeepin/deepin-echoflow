@@ -124,7 +124,7 @@ class ReleasePerformanceDriverTest(unittest.TestCase):
 
     def test_compilation_in_second_build_is_rejected(self):
         with self.assertRaisesRegex(RuntimeError, "incremental build compiled"):
-            driver.verify_noop_build_output("[ 10%] Building CXX object service/a.cpp.o")
+            driver.verify_noop_build_output("[ 10%] Building CXX object src/service/a.cpp.o")
 
     def test_link_only_second_build_is_accepted(self):
         driver.verify_noop_build_output("[100%] Built target voice_latency_benchmark")
