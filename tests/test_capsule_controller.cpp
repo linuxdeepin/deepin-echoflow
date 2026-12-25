@@ -553,9 +553,9 @@ void CapsuleControllerTest::smartPolishPromptQmlLoads()
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().front());
     QVERIFY(window);
     QCOMPARE(window->objectName(), QStringLiteral("smartPolishPrompt"));
-    QCOMPARE(window->width(), 360);
-    QCOMPARE(window->height(), 128);
-    QVERIFY(window->flags().testFlag(Qt::FramelessWindowHint));
+    QCOMPARE(window->width(), 400);
+    QCOMPARE(window->height(), 148);
+    QCOMPARE(window->modality(), Qt::ApplicationModal);
     QVERIFY(!window->isVisible());
     auto *title = window->findChild<QQuickItem *>(QStringLiteral("smartPolishPromptTitle"));
     QVERIFY(title);
@@ -569,14 +569,16 @@ void CapsuleControllerTest::smartPolishPromptQmlLoads()
              "prompt title and description should remain compactly stacked");
     auto *actions = window->findChild<QQuickItem *>(QStringLiteral("smartPolishPromptActions"));
     QVERIFY(actions);
+    const auto actionsTopLeft = actions->mapToItem(nullptr, QPointF(0, 0));
+    QCOMPARE(actionsTopLeft.x(), 6.0);
+    QCOMPARE(window->width() - actionsTopLeft.x() - actions->width(), 6.0);
+    QCOMPARE(window->height() - actionsTopLeft.y() - actions->height(), 6.0);
+    QCOMPARE(actions->property("spacing").toReal(), 6.0);
     const qreal descriptionBottom = description->mapToItem(window->contentItem(), QPointF(0, 0)).y()
         + description->height();
     const qreal actionsTop = actions->mapToItem(window->contentItem(), QPointF(0, 0)).y();
     const qreal descriptionToActionsGap = actionsTop - descriptionBottom;
-    QVERIFY2(descriptionToActionsGap >= 0,
-             "prompt description must not overlap the action buttons");
-    QVERIFY2(descriptionToActionsGap <= 18,
-             "prompt description should stay close to the action buttons");
+    QCOMPARE(qRound(descriptionToActionsGap), 16);
     window->hide();
     auto *promptIcon = window->findChild<QQuickItem *>(QStringLiteral("smartPolishPromptIcon"));
     QVERIFY(promptIcon);
@@ -585,6 +587,10 @@ void CapsuleControllerTest::smartPolishPromptQmlLoads()
     auto *enableButton = window->findChild<QQuickItem *>(QStringLiteral("smartPolishEnableButton"));
     QVERIFY(enableButton);
     QCOMPARE(enableButton->property("text").toString(), QStringLiteral("Enable now"));
+    auto *enableLabel = window->findChild<QQuickItem *>(QStringLiteral("smartPolishEnableLabel"));
+    QVERIFY(enableLabel);
+    QCOMPARE(enableLabel->property("color").value<QColor>(),
+             window->property("accentColor").value<QColor>());
     QVERIFY(description->property("text").toString().contains(QStringLiteral("spoken fillers")));
     QVERIFY(window->findChild<QQuickItem *>(QStringLiteral("smartPolishDontRemindButton")));
 }

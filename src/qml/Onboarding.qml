@@ -729,34 +729,39 @@ Item {
                 wrapMode: Text.WordWrap
             }
             Item { Layout.preferredHeight: 25 }
-            RowLayout {
-                objectName: "laterDialogButtons"
+        }
+        RowLayout {
+            objectName: "laterDialogButtons"
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            // DialogWindow insets its content by 10px; offset that inset so
+            // the visible button-to-window side gap is exactly 6px.
+            anchors.leftMargin: 6 - DS.Style.dialogWindow.contentHMargin
+            anchors.rightMargin: 6 - DS.Style.dialogWindow.contentHMargin
+            anchors.bottomMargin: 6
+            height: implicitHeight
+            spacing: 6
+            D.Button {
+                objectName: "exitLaterButton"
                 Layout.fillWidth: true
-                Layout.leftMargin: 6
-                Layout.rightMargin: 6
-                Layout.bottomMargin: 8
-                spacing: 8
-                D.Button {
-                    objectName: "exitLaterButton"
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 36
-                    text: qsTr("Exit")
-                    font: D.DTK.fontManager.t8
-                    onClicked: {
-                        laterDialog.close()
-                        onboardingView.dismissForLater()
-                    }
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 36
+                text: qsTr("Exit")
+                font: D.DTK.fontManager.t8
+                onClicked: {
+                    laterDialog.close()
+                    onboardingView.dismissForLater()
                 }
-                D.RecommandButton {
-                    objectName: "stayDownloadButton"
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 36
-                    text: qsTr("Go to download")
-                    font: D.DTK.fontManager.t8
-                    onClicked: laterDialog.close()
-                }
+            }
+            D.RecommandButton {
+                objectName: "stayDownloadButton"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 36
+                text: qsTr("Go to download")
+                font: D.DTK.fontManager.t8
+                onClicked: laterDialog.close()
             }
         }
     }
