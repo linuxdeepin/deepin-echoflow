@@ -33,6 +33,33 @@ inline bool isFeatureEnabled()
     return value != "0" && value != "false" && value != "disabled";
 }
 
+// Write the feature-enabled state file atomically.
+// Uses pure C++ stdlib (no Qt) because this header is included by the
+// fcitx addon which has no Qt dependency.  Mirrors the write semantics
+// of EchoFlowDockPlugin::writeFeatureState() in the dock plugin.
+inline bool setFeatureEnabled(bool enabled)
+{
+    const auto path = featureStatePath();
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    if (ec) {
+        return false;
+    }
+    const std::string tmpPath = path.string() + ".tmp";
+    {
+        std::ofstream out(tmpPath, std::ios::trunc);
+        if (!out) {
+            return false;
+        }
+        out << (enabled ? "1\n" : "0\n");
+        if (!out) {
+            return false;
+        }
+    }
+    std::filesystem::rename(tmpPath, path, ec);
+    return !ec;
+}
+
 } // namespace echoflow
 
 #endif
