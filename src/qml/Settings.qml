@@ -82,7 +82,8 @@ D.ApplicationWindow {
         }
         width: 426
         minimumWidth: 400
-        height: Math.max(176, uninstallContent.implicitHeight + DS.Style.dialogWindow.titleBarHeight + 10)
+        height: Math.max(176, uninstallContent.implicitHeight + uninstallActions.implicitHeight
+                                 + DS.Style.dialogWindow.titleBarHeight + 10)
         minimumHeight: 176
 
         ColumnLayout {
@@ -107,24 +108,34 @@ D.ApplicationWindow {
                 wrapMode: Text.WordWrap
             }
             Item { Layout.preferredHeight: 10 }
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.bottomMargin: 8
-                D.Button {
-                    objectName: "modelUninstallCancel"
-                    Layout.fillWidth: true; Layout.preferredWidth: 1
-                    text: qsTr("Cancel")
-                    onClicked: uninstallDialog.close()
-                }
-                D.WarningButton {
-                    objectName: "modelUninstallConfirm"
-                    Layout.fillWidth: true; Layout.preferredWidth: 1
-                    text: qsTr("Uninstall")
-                    onClicked: {
-                        const modelId = uninstallDialog.modelId
-                        uninstallDialog.close()
-                        settingsWindow.settingsBridge.modelAction(modelId, "uninstallConfirmed")
-                    }
+        }
+        RowLayout {
+            id: uninstallActions
+            objectName: "modelUninstallActions"
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            // DialogWindow insets its content by 10px; offset that inset so
+            // the visible button-to-window boundary is exactly 6px.
+            anchors.leftMargin: 6 - DS.Style.dialogWindow.contentHMargin
+            anchors.rightMargin: 6 - DS.Style.dialogWindow.contentHMargin
+            anchors.bottomMargin: 6
+            height: implicitHeight
+            spacing: 6
+            D.Button {
+                objectName: "modelUninstallCancel"
+                Layout.fillWidth: true; Layout.preferredWidth: 1
+                text: qsTr("Cancel")
+                onClicked: uninstallDialog.close()
+            }
+            D.WarningButton {
+                objectName: "modelUninstallConfirm"
+                Layout.fillWidth: true; Layout.preferredWidth: 1
+                text: qsTr("Uninstall")
+                onClicked: {
+                    const modelId = uninstallDialog.modelId
+                    uninstallDialog.close()
+                    settingsWindow.settingsBridge.modelAction(modelId, "uninstallConfirmed")
                 }
             }
         }

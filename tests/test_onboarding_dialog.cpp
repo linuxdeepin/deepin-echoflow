@@ -388,7 +388,20 @@ void TestOnboardingDialog::laterConfirmationExitsWithoutCompletingSetup()
     auto *exitButton = qmlObject(view, "exitLaterButton");
     auto *downloadButton = qmlObject(view, "stayDownloadButton");
     auto *appIcon = qmlObject(view, "laterDialogAppIcon");
-    QVERIFY(dialogMessage && dialogButtons && exitButton && downloadButton && appIcon);
+    auto *dialogButtonsItem = qobject_cast<QQuickItem *>(dialogButtons);
+    auto *exitButtonItem = qobject_cast<QQuickItem *>(exitButton);
+    auto *downloadButtonItem = qobject_cast<QQuickItem *>(downloadButton);
+    QVERIFY(dialogMessage && dialogButtonsItem && exitButtonItem && downloadButtonItem && appIcon);
+    QTest::qWait(100);
+    const auto buttonsTopLeft = dialogButtonsItem->mapToItem(nullptr, QPointF(0, 0));
+    QCOMPARE(buttonsTopLeft.x(), 6.0);
+    QCOMPARE(laterDialog->property("width").toReal() - buttonsTopLeft.x()
+                 - dialogButtonsItem->width(), 6.0);
+    QCOMPARE(laterDialog->property("height").toReal() - buttonsTopLeft.y()
+                 - dialogButtonsItem->height(), 6.0);
+    const auto exitTopLeft = exitButtonItem->mapToItem(nullptr, QPointF(0, 0));
+    const auto downloadTopLeft = downloadButtonItem->mapToItem(nullptr, QPointF(0, 0));
+    QCOMPARE(downloadTopLeft.x() - exitTopLeft.x() - exitButtonItem->width(), 6.0);
     QCOMPARE(dialogMessage->property("text").toString(),
              QStringLiteral("A model is required for speech input."));
     QCOMPARE(exitButton->property("text").toString(), QStringLiteral("Exit"));

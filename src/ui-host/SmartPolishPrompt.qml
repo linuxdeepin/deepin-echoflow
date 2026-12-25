@@ -1,138 +1,109 @@
 // SPDX-FileCopyrightText: 2026 Hualet Wang
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import QtQuick 2.15
-import QtQuick.Controls 2.15
-import QtQuick.Layouts 1.15
-import QtQuick.Window 2.15
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 import org.deepin.dtk 1.0 as D
+import org.deepin.dtk.style 1.0 as DS
 
-Window {
+D.DialogWindow {
     id: prompt
     objectName: "smartPolishPrompt"
-    flags: Qt.Dialog | Qt.FramelessWindowHint
-    color: "transparent"
-    width: 360
-    height: 128
+    width: 400
+    height: 148
     modality: Qt.ApplicationModal
     visible: false
     title: ""
+    readonly property color accentColor: D.DTK.palette.highlight
 
-    Rectangle {
-        anchors.fill: parent
-        radius: 12
-        color: D.DTK.themeType === D.ApplicationHelper.DarkType ? "#252d35" : "#d5e8f6"
-        border.width: 1
-        border.color: D.DTK.themeType === D.ApplicationHelper.DarkType ? "#526272" : "#c1d7e8"
-
+    header: D.DialogTitleBar {
         Image {
             objectName: "smartPolishPromptIcon"
-            x: 12
-            y: 12
-            width: 18
-            height: 18
+            anchors.left: parent.left
+            anchors.leftMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            width: 20
+            height: 20
             source: "qrc:/icons/deepin-echoflow.svg"
             fillMode: Image.PreserveAspectFit
-            smooth: true
         }
+    }
 
-        Item {
-            objectName: "smartPolishPromptClose"
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.topMargin: 10
-            anchors.rightMargin: 12
-            width: 18
-            height: 18
-            Accessible.role: Accessible.Button
-            Accessible.name: qsTr("Close")
-            Rectangle {
-                anchors.centerIn: parent
-                width: 14
-                height: 2
-                radius: 1
-                rotation: 45
-                color: D.DTK.themeType === D.ApplicationHelper.DarkType ? "#e5e9ed" : "#444b52"
-            }
-            Rectangle {
-                anchors.centerIn: parent
-                width: 14
-                height: 2
-                radius: 1
-                rotation: -45
-                color: D.DTK.themeType === D.ApplicationHelper.DarkType ? "#e5e9ed" : "#444b52"
-            }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: prompt.close()
+    ColumnLayout {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: actions.top
+        anchors.leftMargin: 10
+        anchors.rightMargin: 10
+        anchors.bottomMargin: 16
+        height: implicitHeight
+        spacing: 2
+
+        D.Label {
+            objectName: "smartPolishPromptTitle"
+            Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
+            Layout.fillHeight: false
+            text: qsTr("Enable Smart Polish")
+            font: D.DTK.fontManager.t5
+        }
+        D.Label {
+            objectName: "smartPolishPromptDescription"
+            Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
+            Layout.fillWidth: true
+            Layout.fillHeight: false
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: qsTr("Intelligently handles spoken fillers like ‘uh’ and ‘um’.")
+            font: D.DTK.fontManager.t8
+            opacity: 0.7
+        }
+    }
+
+    RowLayout {
+        id: actions
+        objectName: "smartPolishPromptActions"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        // DialogWindow insets its content by contentHMargin. Compensate so
+        // the visible button-to-window side gap is exactly six pixels.
+        anchors.leftMargin: 6 - DS.Style.dialogWindow.contentHMargin
+        anchors.rightMargin: 6 - DS.Style.dialogWindow.contentHMargin
+        anchors.bottomMargin: 6
+        height: implicitHeight
+        spacing: 6
+
+        D.Button {
+            objectName: "smartPolishDontRemindButton"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 36
+            text: qsTr("Don't remind me")
+            font: D.DTK.fontManager.t8
+            onClicked: {
+                smartPolishPromptController.dontRemindAgain()
+                prompt.close()
             }
         }
-
-        ColumnLayout {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.leftMargin: 16
-            anchors.rightMargin: 16
-            anchors.topMargin: 44
-            spacing: 2
-
-            Label {
-                objectName: "smartPolishPromptTitle"
-                Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
-                Layout.fillHeight: false
-                text: qsTr("Enable Smart Polish")
-                font.pixelSize: 14
-                color: D.DTK.themeType === D.ApplicationHelper.DarkType ? "#f3f6fa" : "#17191c"
-            }
-            Label {
-                objectName: "smartPolishPromptDescription"
-                Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
-                Layout.fillWidth: true
-                Layout.fillHeight: false
+        D.WarningButton {
+            id: enableButton
+            objectName: "smartPolishEnableButton"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 36
+            text: qsTr("Enable now")
+            font: D.DTK.fontManager.t8
+            contentItem: D.Label {
+                objectName: "smartPolishEnableLabel"
+                text: enableButton.text
+                font: enableButton.font
+                color: prompt.accentColor
                 horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Intelligently handles spoken fillers like ‘uh’ and ‘um’.")
-                font.pixelSize: 11
-                color: D.DTK.themeType === D.ApplicationHelper.DarkType ? "#c8d0d8" : "#58636d"
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
             }
-        }
-
-        RowLayout {
-            id: actions
-            objectName: "smartPolishPromptActions"
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: 7
-            anchors.rightMargin: 7
-            anchors.bottomMargin: 7
-            height: 28
-            spacing: 5
-
-            D.Button {
-                objectName: "smartPolishDontRemindButton"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                text: qsTr("Don't remind me")
-                font.pixelSize: 11
-                onClicked: {
-                    smartPolishPromptController.dontRemindAgain()
-                    prompt.close()
-                }
-            }
-            D.RecommandButton {
-                objectName: "smartPolishEnableButton"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                text: qsTr("Enable now")
-                font.pixelSize: 11
-                highlighted: true
-                onClicked: {
-                    smartPolishPromptController.enablePolishing()
-                    prompt.close()
-                }
+            onClicked: {
+                smartPolishPromptController.enablePolishing()
+                prompt.close()
             }
         }
     }
