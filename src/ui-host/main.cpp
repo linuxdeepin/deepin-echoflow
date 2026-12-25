@@ -315,6 +315,8 @@ int main(int argc, char **argv) {
         if (!echoflow::showDockItem(&dockError)) {
             qCWarning(echoFlowUiLog) << "Could not show the EchoFlow Dock item before activation:"
                                      << dockError;
+        } else {
+            echoflow::setFeatureEnabled(true);
         }
     }
     if (!echoflow::isFeatureEnabled() && !pendingActivation && !pendingGuide) {
