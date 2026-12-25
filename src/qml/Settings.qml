@@ -196,6 +196,7 @@ D.ApplicationWindow {
             anchors.verticalCenter: parent.verticalCenter
             text: settingsWindow.currentPage === 0 ? qsTr("Voice Input") : qsTr("Smart Polish")
             color: settingsWindow.accent
+            opacity: 0.5
             font: D.DTK.fontManager.t6
             elide: Text.ElideRight
         }

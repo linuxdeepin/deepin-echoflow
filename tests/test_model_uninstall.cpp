@@ -1090,6 +1090,7 @@ void TestModelUninstall::titleBarAndSidebarUseAlignedSplit() {
     auto *voiceCard = window->findChild<QQuickItem *>(QStringLiteral("voiceOptionsCard"));
     auto *voiceStatusCard = window->findChild<QQuickItem *>(QStringLiteral("voiceStatusCard"));
     QVERIFY(titleBar && minimize && close && breadcrumb && body && sidebar && sidebarDivider);
+    QCOMPARE(breadcrumb->opacity(), 0.5);
     QVERIFY(splitterHandle && pageScroll && pageBackground);
     QVERIFY(sidebar->clip());
     const std::function<QQuickItem *(QQuickItem *, const QString &)> findVisualItem =
