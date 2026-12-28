@@ -488,6 +488,7 @@ private:
             if (holdRequest_ && (echoflow::shortcutModifiers(shortcuts_.hold) & bit)) {
                 sendControlCommand("STOP_KEY " + std::to_string(holdRequest_), true);
                 holdRequest_ = 0;
+                handsFreeFinalizing_ = true;
             }
             if (!pressedShortcuts_) {
                 if (std::exchange(handsFreeTap_, false)) startShortcut(shortcuts_.handsFree);
@@ -716,6 +717,10 @@ private:
         }
         if (!keyEvent.isRelease()) handsFreeTap_ = false;
         if (!keyEvent.isRelease() && !key.isModifier()) {
+            if (holdRequest_ != 0 || mouseHoldRecording_) {
+                keyEvent.filterAndAccept();
+                return;
+            }
             if (deferredShortcut_ != VoiceShortcut::None) {
                 chordTimer_->setEnabled(false);
                 deferredShortcut_ = VoiceShortcut::None;
@@ -795,6 +800,7 @@ private:
                 ? request.keyboardRequest : 0;
             pendingKeyboardRequest_ = 0;
             pendingKeyboardContext_ = nullptr;
+            if (!request.keyboardRequest) mouseHoldRecording_ = true;
             voiceGenerations_.begin(request.generation);
             activeVoiceGeneration_ = request.generation;
             clearedVoiceGeneration_ = 0;
@@ -825,6 +831,7 @@ private:
                 handsFreeRequest_ = 0;
                 startingHandsFreeRequest_ = 0;
                 handsFreeStopPending_ = false;
+                mouseHoldRecording_ = false;
                 handsFreeFinalizing_ = true;
             }
             reply(peer, peerLen, "OK");
@@ -957,6 +964,7 @@ private:
         handsFreeRequest_ = 0;
         startingHandsFreeRequest_ = 0;
         handsFreeStopPending_ = false;
+        mouseHoldRecording_ = false;
         handsFreeFinalizing_ = false;
         suppressVoicePreview_ = false;
     }
@@ -1004,6 +1012,7 @@ private:
     echoflow::ShortcutReleaseDebouncer shortcutReleases_;
     bool handsFreeStopPending_ = false;
     bool handsFreeFinalizing_ = false;
+    bool mouseHoldRecording_ = false;
     bool suppressVoicePreview_ = false;
     bool pendingHandsFree_ = false;
     std::uint64_t lastKeyboardRequest_ = 0;
