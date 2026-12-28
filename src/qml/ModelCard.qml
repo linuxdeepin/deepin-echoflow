@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import org.deepin.dtk 1.0 as D
-import org.deepin.dtk.style 1.0 as DS
 
 Item {
     id: root
@@ -62,7 +61,8 @@ Item {
                 objectName: "modelSelectionIndicator"
                 anchors.centerIn: parent; width: 16; height: 16; radius: 8
                 color: root.darkTheme ? "transparent" : "white"
-                border.width: root.selected ? 2 : 1
+                readonly property int selectionBorderWidth: root.selected ? 2 : 1
+                border.width: selectionBorderWidth
                 readonly property color selectionBorderColor: root.selected ? root.accent : "#b7bdc5"
                 border.color: selectionBorderColor
             }
@@ -119,33 +119,33 @@ Item {
             }
         }
 
-        Rectangle {
+        D.Button {
+            id: modelActionButtonControl
             objectName: "modelActionButton"
             Layout.preferredWidth: root.card.downloading ? 68 : 50
             Layout.preferredHeight: 30
-            radius: DS.Style.control.radius
             opacity: root.card.installed && !root.card.canUninstall && !root.card.downloading ? 0.45 : 1
-            color: root.darkTheme ? (downloadMouse.containsMouse ? "#454b54" : "#343941")
-                                  : (root.card.installed ? "#fffafa" : (downloadMouse.containsMouse ? "#edf4ff" : "#f7f8fa"))
-            border.width: 1
-            border.color: root.darkTheme ? "#505861" : (root.card.installed ? "#f4e4e4" : "#e2e5e9")
-            D.Label {
-                anchors.centerIn: parent
-                text: root.card.downloading ? qsTr("Cancel download") : (root.card.installed ? qsTr("Uninstall") : qsTr("Download"))
-                color: root.card.installed ? "#d77b7b" : (root.darkTheme ? "#e1e6ec" : "#505761")
-                font: D.DTK.fontManager.t8
+            enabled: root.card.downloading || !root.card.installed || root.card.canUninstall
+            text: root.card.downloading ? qsTr("Cancel download")
+                  : root.card.installed ? qsTr("Uninstall") : qsTr("Download")
+            font: D.DTK.fontManager.t8
+            hoverEnabled: true
+            readonly property color actionTextColor: root.card.installed ? "#ff5736"
+                : (root.darkTheme ? "#e1e6ec" : "#505761")
+            palette.buttonText: actionTextColor
+            contentItem: D.Label {
+                objectName: "modelActionButtonLabel"
+                text: modelActionButtonControl.text
+                font: modelActionButtonControl.font
+                color: modelActionButtonControl.actionTextColor
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
             }
-            MouseArea {
-                id: downloadMouse
-                anchors.fill: parent; hoverEnabled: true
-                enabled: root.card.downloading || !root.card.installed || root.card.canUninstall
-                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                z: 2
-                onClicked: {
-                    if (root.card.downloading) root.bridge.modelAction(root.card.id, "cancel")
-                    else if (root.card.installed) root.requestUninstall(root.card.id)
-                    else root.bridge.modelAction(root.card.id, "download")
-                }
+            onClicked: {
+                if (root.card.downloading) root.bridge.modelAction(root.card.id, "cancel")
+                else if (root.card.installed) root.requestUninstall(root.card.id)
+                else root.bridge.modelAction(root.card.id, "download")
             }
         }
     }
