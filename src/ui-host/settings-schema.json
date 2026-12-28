@@ -167,7 +167,7 @@
               "key": "keyboard_hold",
               "name": "Hold-to-talk shortcut",
               "type": "shortcutpicker",
-              "default": "right_ctrl"
+              "default": "right_alt"
             },
             {
               "key": "keyboard_hands_free",

@@ -414,11 +414,14 @@ void TestModelUninstall::keyboardShortcutPickersAvoidConflicts() {
     bridge->setValue(QStringLiteral("basic.interaction.keyboard_hands_free"), ctrl);
     QVERIFY(!contains(bridge->choices(QStringLiteral("basic.interaction.keyboard_hold")), ctrl));
 
+    bridge->setValue(QStringLiteral("basic.interaction.keyboard_hold"), QStringLiteral("left_alt"));
+    bridge->setValue(QStringLiteral("basic.interaction.keyboard_hold"), alt);
+
     const auto persisted = readVoiceShortcuts(settings->configPath().toStdString());
     QCOMPARE(persisted.hold, VoiceShortcut::RightAlt);
     QCOMPARE(persisted.handsFree, VoiceShortcut::RightCtrl);
     settings->dsettings()->reset();
-    QCOMPARE(bridge->value(QStringLiteral("basic.interaction.keyboard_hold")).toString(), ctrl);
+    QCOMPARE(bridge->value(QStringLiteral("basic.interaction.keyboard_hold")).toString(), alt);
     QCOMPARE(bridge->value(QStringLiteral("basic.interaction.keyboard_hands_free")).toString(), none);
 }
 
@@ -531,30 +534,30 @@ void TestModelUninstall::shortcutConflictActions() {
     };
 
     QVERIFY(bridge->beginShortcutCapture(handsFree));
-    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_ctrl"));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_alt"));
     QTRY_VERIFY(background->isVisible() && message->isVisible());
-    QCOMPARE(label->property("text").toString(), QStringLiteral("Right Ctrl"));
+    QCOMPARE(label->property("text").toString(), QStringLiteral("Right Alt"));
     QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
     click(cancel);
     QTRY_VERIFY(!message->isVisible());
-    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_alt"));
     QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
 
     QVERIFY(bridge->beginShortcutCapture(handsFree));
-    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_ctrl"));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_alt"));
     QTRY_VERIFY(message->isVisible());
     click(replace);
     QTRY_VERIFY(!message->isVisible());
     QCOMPARE(bridge->value(hold).toString(), QStringLiteral("none"));
-    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("right_ctrl"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("right_alt"));
 
     settings->dsettings()->reset();
     QVERIFY(bridge->beginShortcutCapture(handsFree));
-    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_ctrl"));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_alt"));
     bridge->setValue(hold, QStringLiteral("left_alt"));
     bridge->replaceShortcutConflict(handsFree);
     QCOMPARE(bridge->value(hold).toString(), QStringLiteral("left_alt"));
-    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("right_ctrl"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("right_alt"));
     settings->dsettings()->reset();
 }
 
@@ -617,12 +620,12 @@ void TestModelUninstall::systemShortcutConflicts() {
 
     // A successful check waits for both sides and retains the selected side.
     QVERIFY(bridge->beginShortcutCapture(handsFree));
-    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_alt"));
-    QCOMPARE(queries, (QStringList{QStringLiteral("Alt_R"), QStringLiteral("Alt_L")}));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_ctrl"));
+    QCOMPARE(queries, (QStringList{QStringLiteral("Control_R"), QStringLiteral("Control_L")}));
     callbacks[1]({true, {}});
     QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
     callbacks[0]({true, {}});
-    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("right_alt"));
+    QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("right_ctrl"));
     bridge->setValue(handsFree, QStringLiteral("none"));
     resetQueries();
 
@@ -678,14 +681,14 @@ void TestModelUninstall::systemShortcutConflicts() {
     resetQueries();
 
     QVERIFY(bridge->beginShortcutCapture(handsFree));
-    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_ctrl"));
+    bridge->applyShortcutCapture(handsFree, QStringLiteral("right_alt"));
     QTRY_VERIFY(message->isVisible());
     bridge->replaceShortcutConflict(handsFree);
-    QCOMPARE(queries, (QStringList{QStringLiteral("Control_R"), QStringLiteral("Control_L")}));
+    QCOMPARE(queries, (QStringList{QStringLiteral("Alt_R"), QStringLiteral("Alt_L")}));
     callbacks[0]({true, {}});
-    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_alt"));
     callbacks[1]({true, QStringLiteral("System action")});
-    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_alt"));
     QCOMPARE(bridge->value(handsFree).toString(), QStringLiteral("none"));
     QCOMPARE(name->property("text").toString(), QStringLiteral("[System action]"));
     bridge->cancelShortcutConflict(handsFree);
@@ -749,7 +752,7 @@ void TestModelUninstall::shortcutCaptureGuardLifecycle() {
     QCOMPARE(prompt->property("text").toString(), QStringLiteral("Preparing keyboard capture..."));
     QVERIFY(!QFile::exists(request));
     bridge->applyShortcutCapture(hold, QStringLiteral("left_alt"));
-    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_alt"));
     guard->confirm();
     QVERIFY(!bridge->shortcutCapturePreparing(hold));
     QTRY_COMPARE(prompt->property("text").toString(), QStringLiteral("Please re-enter the shortcut"));
@@ -779,7 +782,7 @@ void TestModelUninstall::shortcutCaptureGuardLifecycle() {
     dialog.window()->hide();
     QVERIFY(!QFile::exists(request));
     QCOMPARE(guard->stops, 4);
-    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_alt"));
 
     QVERIFY(bridge->beginShortcutCapture(hold));
     QVERIFY(QFile::exists(request));
@@ -919,7 +922,7 @@ void TestModelUninstall::shortcutCaptureRejectsStaleResults() {
     QVERIFY(!currentToken.isEmpty());
     QVERIFY(currentToken != oldToken);
     bridge->applyCapturedShortcut(hold, oldToken, QStringLiteral("left_alt"));
-    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_alt"));
     QVERIFY(QFile::exists(path));
     bridge->applyCapturedShortcut(hold, currentToken, QStringLiteral("left_alt"));
     QCOMPARE(bridge->value(hold).toString(), QStringLiteral("left_alt"));
@@ -929,7 +932,7 @@ void TestModelUninstall::shortcutCaptureRejectsStaleResults() {
     QVERIFY(bridge->beginShortcutCapture(hold));
     const QString invalidToken = readToken();
     bridge->applyCapturedShortcut(hold, invalidToken, QStringLiteral("invalid"));
-    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_ctrl"));
+    QCOMPARE(bridge->value(hold).toString(), QStringLiteral("right_alt"));
     QVERIFY(!QFile::exists(path));
     QVERIFY(!finished.last().at(2).toString().isEmpty());
     settings->dsettings()->reset();
