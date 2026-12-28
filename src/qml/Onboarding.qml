@@ -424,7 +424,7 @@ Item {
                                 }
                             }
                         }
-                        Rectangle {
+                        D.Button {
                             id: modelTrailing
                             objectName: "modelTrailing_" + modelCard.modelData.id
                             anchors.right: parent.right
@@ -434,65 +434,36 @@ Item {
                                    : modelCard.modelData.downloaded ? 0 : 50
                             height: 30
                             visible: modelCard.modelData.downloading || !modelCard.modelData.downloaded
-                            // Match the DTK footer buttons instead of hard-coding
-                            // a tighter corner radius for this action.
-                            radius: DS.Style.control.radius
-                            color: modelActionMouse.containsMouse
-                                   ? (root.dark ? "#454b54" : "#edf4ff")
-                                   : (root.dark ? "#343941" : "#f7f8fa")
-                            border.width: 1
-                            border.color: root.dark ? "#505861" : "#e2e5e9"
-                            D.Label {
-                                id: modelTrailingLabel
-                                objectName: modelCard.modelData.downloading
-                                              ? "modelCancelButton_" + modelCard.modelData.id
-                                              : "modelAction_" + modelCard.modelData.id
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.leftMargin: 4
-                                anchors.rightMargin: 4
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: modelCard.modelData.downloading || !modelCard.modelData.downloaded
-                                text: modelCard.modelData.downloading
-                                      ? qsTr("Cancel download")
-                                      : modelCard.modelData.downloaded
-                                        ? (modelCard.selectedDownloaded ? qsTr("Selected") : qsTr("Select"))
-                                        : modelCard.modelData.error.length > 0 ? qsTr("Retry download") : qsTr("Download")
-                                color: modelCard.modelData.downloading
-                                       ? (root.dark ? "#e1e6ec" : "#505761")
-                                       : modelCard.modelData.downloaded && modelCard.selectedDownloaded
-                                         ? "#d77b7b" : root.accent
-                                font: D.DTK.fontManager.t8
+                            text: modelCard.modelData.downloading
+                                  ? qsTr("Cancel download")
+                                  : modelCard.modelData.error.length > 0 ? qsTr("Retry download") : qsTr("Download")
+                            font: D.DTK.fontManager.t8
+                            hoverEnabled: true
+                            readonly property color actionTextColor: modelCard.modelData.downloading
+                                ? (root.dark ? "#e1e6ec" : "#505761") : root.accent
+                            palette.buttonText: actionTextColor
+                            contentItem: D.Label {
+                                objectName: "modelTrailingLabel_" + modelCard.modelData.id
+                                text: modelTrailing.text
+                                font: modelTrailing.font
+                                color: modelTrailing.actionTextColor
                                 horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
                                 elide: Text.ElideRight
-                                ToolTip.visible: truncated && modelActionMouse.containsMouse
-                                ToolTip.text: text
-                                ToolTip.delay: 500
                             }
-                            MouseArea {
-                                id: modelActionMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                enabled: modelCard.modelData.downloading
-                                         || (!setupController.started && !setupController.running
-                                             && (modelCard.modelData.downloaded
-                                                 ? !modelCard.selectedDownloaded
-                                                 : setupController.modelState !== 1))
-                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: {
-                                    if (modelCard.modelData.downloading) {
-                                        setupController.cancelModelDownload(modelCard.modelData.id)
-                                    } else if (modelCard.modelData.downloaded) {
-                                        root.selectModel(modelCard.modelData.id)
-                                    } else {
-                                        root.startModelDownload(modelCard.modelData.id)
-                                    }
-                                }
+                            enabled: modelCard.modelData.downloading
+                                     || (!setupController.started && !setupController.running
+                                         && setupController.modelState !== 1)
+                            onClicked: {
+                                if (modelCard.modelData.downloading)
+                                    setupController.cancelModelDownload(modelCard.modelData.id)
+                                else
+                                    root.startModelDownload(modelCard.modelData.id)
                             }
                         }
                     }
                 }
-                }
+            }
             }
         }
 
