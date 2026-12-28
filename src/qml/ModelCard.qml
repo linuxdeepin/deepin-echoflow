@@ -11,6 +11,7 @@ Item {
     required property var card
     property int progressRevision: 0
     property bool selected: false
+    property bool showBottomDivider: true
     required property color accent
     signal choose()
     signal requestUninstall(string modelId)
@@ -55,23 +56,16 @@ Item {
         anchors.leftMargin: 14; anchors.rightMargin: 10
         spacing: 10
 
-        Item {
-            Layout.preferredWidth: 20; Layout.preferredHeight: 20
-            Rectangle {
-                objectName: "modelSelectionIndicator"
-                anchors.centerIn: parent; width: 16; height: 16; radius: 8
-                color: root.darkTheme ? "transparent" : "white"
-                readonly property int selectionBorderWidth: root.selected ? 2 : 1
-                border.width: selectionBorderWidth
-                readonly property color selectionBorderColor: root.selected ? root.accent : "#b7bdc5"
-                border.color: selectionBorderColor
-            }
-            Rectangle {
-                objectName: "modelSelectionDot"
-                visible: root.selected
-                anchors.centerIn: parent
-                width: 8; height: 8; radius: 4
-                color: root.accent
+        D.RadioButton {
+            objectName: "modelSelectionIndicator"
+            Layout.preferredWidth: 20
+            Layout.preferredHeight: 20
+            padding: 0
+            text: ""
+            checked: root.selected
+            palette.highlight: root.accent
+            onClicked: {
+                if (!root.selected) root.choose()
             }
         }
 
@@ -157,6 +151,7 @@ Item {
         anchors.rightMargin: 10
         anchors.bottom: parent.bottom
         height: 1
+        visible: root.showBottomDivider
         color: root.darkTheme ? Qt.rgba(1, 1, 1, 0.1) : "#f0f1f3"
         z: 3
     }
