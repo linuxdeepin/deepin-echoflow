@@ -96,7 +96,6 @@ void OnboardingDialog::setInitialHoldShortcut(const QString &shortcutId)
         || shortcutId == QStringLiteral("right_ctrl_alt")
         ? shortcutId : QStringLiteral("right_alt");
     if (holdShortcutId_ == normalized) return;
-    if (normalized == handsFreeShortcutId_) return;
     holdShortcutId_ = normalized;
     emit holdShortcutChanged();
 }

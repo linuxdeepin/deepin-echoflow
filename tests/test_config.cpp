@@ -21,6 +21,8 @@ private slots:
     void projectNamePathsReuseLegacyModels();
     void shortcutConfigFollowsLiveUiOverride();
     void shortcutCombinationsRoundTrip();
+    void emptyConfigDefaultsToRightAlt();
+    void existingConfigPreservesCustomShortcuts();
     void shortcutCaptureRequestParsing();
     void defaultConfigHasExpectedFields();
     void crispThreadsFollowPhysicalCores();
@@ -83,6 +85,52 @@ void TestConfig::shortcutConfigFollowsLiveUiOverride()
     QCOMPARE(fallback.handsFree, defaults.handsFree);
     QCOMPARE(fallback.globalWakeup, defaults.globalWakeup);
 }
+
+void TestConfig::emptyConfigDefaultsToRightAlt()
+{
+    // An empty config file must yield the runtime default of RightAlt for hold
+    // and None for hands-free — not the old RightCtrl fallback.
+    QTemporaryFile empty;
+    QVERIFY(empty.open());
+    QCOMPARE(empty.write(""), qint64(0));
+    empty.close();
+    const auto shortcuts = readVoiceShortcuts(std::filesystem::path(empty.fileName().toStdString()));
+    QCOMPARE(shortcuts.hold, VoiceShortcut::RightAlt);
+    QCOMPARE(shortcuts.handsFree, VoiceShortcut::None);
+
+    // A completely missing file must also fall back to RightAlt.
+    const auto missing = std::filesystem::path("/dev/null");
+    const auto missingShortcuts = readVoiceShortcuts(missing);
+    QCOMPARE(missingShortcuts.hold, VoiceShortcut::RightAlt);
+    QCOMPARE(missingShortcuts.handsFree, VoiceShortcut::None);
+
+    // The session/addon path with no valid override file must also fall back
+    // to readVoiceShortcuts(defaultProjectConfigPath()), whose hold default is
+    // RightAlt.
+    QTemporaryDir runtime;
+    QVERIFY(runtime.isValid());
+    const auto sessionShortcuts = readSessionVoiceShortcuts(
+        std::filesystem::path(runtime.path().toStdString()));
+    const auto defaults = readVoiceShortcuts(defaultProjectConfigPath());
+    QCOMPARE(sessionShortcuts.hold, defaults.hold);
+    QCOMPARE(sessionShortcuts.handsFree, defaults.handsFree);
+}
+
+void TestConfig::existingConfigPreservesCustomShortcuts()
+{
+    // A config file with user-specified shortcut values must preserve those
+    // values, not overwrite them with defaults.
+    QTemporaryFile config;
+    QVERIFY(config.open());
+    config.write("[basic.interaction.keyboard_hold]\nvalue=left_ctrl\n"
+                 "[basic.interaction.keyboard_hands_free]\nvalue=right_ctrl\n");
+    config.close();
+    const auto shortcuts = readVoiceShortcuts(
+        std::filesystem::path(config.fileName().toStdString()));
+    QCOMPARE(shortcuts.hold, VoiceShortcut::LeftCtrl);
+    QCOMPARE(shortcuts.handsFree, VoiceShortcut::RightCtrl);
+}
+
 
 void TestConfig::shortcutCombinationsRoundTrip()
 {

@@ -238,6 +238,8 @@ bool EchoFlowSettings::init(const QString &configPath) {
             QStringLiteral("basic.recording.source"),
             QStringLiteral("basic.interaction.focus_hint"),
             QStringLiteral("basic.interaction.global_wakeup"),
+            QStringLiteral("basic.interaction.keyboard_hold"),
+            QStringLiteral("basic.interaction.keyboard_hands_free"),
             QStringLiteral("basic.model.mirror"),
             QStringLiteral("advanced.runtime.asr_timeout_seconds"),
             QStringLiteral("advanced.storage.recordings_dir"),
@@ -268,6 +270,22 @@ bool EchoFlowSettings::init(const QString &configPath) {
         existingSettings.remove(legacyPunctuationValue);
         existingSettings.sync();
     }
+
+    // Ensure keyboard shortcut keys exist; fill defaults for missing entries
+    // without overwriting user-saved values (e.g. after upgrade from an
+    // older version that did not persist these keys).
+    const QString keyboardHoldValue = QStringLiteral("basic.interaction.keyboard_hold/value");
+    const QString keyboardHandsFreeValue = QStringLiteral("basic.interaction.keyboard_hands_free/value");
+    bool keyboardSettingsChanged = false;
+    if (!existingSettings.contains(keyboardHoldValue)) {
+        Dtk::Core::DSettingsOption *opt = dsettings_->option(QStringLiteral("basic.interaction.keyboard_hold"));
+        if (opt) { existingSettings.setValue(keyboardHoldValue, opt->defaultValue()); keyboardSettingsChanged = true; }
+    }
+    if (!existingSettings.contains(keyboardHandsFreeValue)) {
+        Dtk::Core::DSettingsOption *opt = dsettings_->option(QStringLiteral("basic.interaction.keyboard_hands_free"));
+        if (opt) { existingSettings.setValue(keyboardHandsFreeValue, opt->defaultValue()); keyboardSettingsChanged = true; }
+    }
+    if (keyboardSettingsChanged) existingSettings.sync();
 
     backend_ = new Dtk::Core::QSettingBackend(configPath_);
     dsettings_->setBackend(backend_);

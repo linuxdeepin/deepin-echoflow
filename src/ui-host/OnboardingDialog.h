@@ -45,5 +45,5 @@ private:
     OnboardingSetupController *controller_;
     bool initiallyPlaced_ = false;
     QString holdShortcutId_ = QStringLiteral("right_alt");
-    QString handsFreeShortcutId_ = QStringLiteral("right_ctrl");
+    QString handsFreeShortcutId_ = QStringLiteral("none");
 };

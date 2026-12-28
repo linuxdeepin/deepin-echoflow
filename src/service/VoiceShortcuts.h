@@ -123,7 +123,7 @@ inline bool voiceShortcutsConflict(VoiceShortcut a, VoiceShortcut b)
 }
 
 struct VoiceShortcuts {
-    VoiceShortcut hold = VoiceShortcut::RightCtrl;
+    VoiceShortcut hold = VoiceShortcut::RightAlt;
     VoiceShortcut handsFree = VoiceShortcut::None;
     bool globalWakeup = true;
 };
@@ -161,7 +161,7 @@ inline VoiceShortcuts readVoiceShortcuts(const std::filesystem::path& path)
         if (equal == std::string_view::npos || trim(value.substr(0, equal)) != "value") continue;
         const auto id = trim(value.substr(equal + 1));
         if (section == "[basic.interaction.keyboard_hold]") {
-            shortcuts.hold = voiceShortcutFromId(id, VoiceShortcut::RightCtrl);
+            shortcuts.hold = voiceShortcutFromId(id, VoiceShortcut::RightAlt);
         } else if (section == "[basic.interaction.keyboard_hands_free]") {
             shortcuts.handsFree = voiceShortcutFromId(id, VoiceShortcut::None);
         } else if (section == "[basic.interaction.global_wakeup]") {
