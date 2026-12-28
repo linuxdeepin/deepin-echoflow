@@ -347,12 +347,14 @@ D.ApplicationWindow {
                             Repeater {
                                 model: settingsWindow.asrModels
                                 delegate: ModelCard {
+                                    required property int index
                                     required property var modelData
                                     accent: settingsWindow.accent
                                     progressRevision: settingsWindow.modelProgressRevision
                                     bridge: settingsWindow.settingsBridge; card: modelData
                                     onRequestUninstall: function(modelId) { settingsWindow.requestModelUninstall(modelId) }
                                     selected: modelData.id === settingsWindow.currentModel
+                                    showBottomDivider: index < settingsWindow.asrModels.length - 1
                                     onChoose: {
                                         settingsWindow.settingsBridge.setValue("basic.model.model_name", modelData.id)
                                         settingsWindow.currentModel = modelData.id
@@ -389,7 +391,7 @@ D.ApplicationWindow {
                                 optionKey: "basic.interaction.long_press_to_talk"
                                 title: qsTr("Hold left mouse button")
                                 description: qsTr("Hold the left mouse button to talk, release to finish")
-                                toggle: true; objectName: "mouseHoldRow"
+                                toggle: true; objectName: "mouseHoldRow"; showDivider: false
                             }
                         }
                     }
@@ -412,7 +414,7 @@ D.ApplicationWindow {
                                 bridge: settingsWindow.settingsBridge; revision: settingsWindow.revision
                                 optionKey: "basic.recording.source"
                                 title: qsTr("Microphone selection")
-                                compact: true
+                                compact: true; showDivider: false
                             }
                         }
                     }
@@ -455,16 +457,19 @@ D.ApplicationWindow {
                                     ? qsTr("After voice input, remove fillers such as “ah” and “um”.")
                                     : qsTr("Download a polish model to enable polishing.")
                                 toggle: true; objectName: "polishEnabledRow"
+                                showDivider: settingsWindow.polishModels.length > 0
                             }
                             Repeater {
                                 model: settingsWindow.polishModels
                                 delegate: ModelCard {
+                                    required property int index
                                     required property var modelData
                                     accent: settingsWindow.accent
                                     progressRevision: settingsWindow.modelProgressRevision
                                     bridge: settingsWindow.settingsBridge; card: modelData
                                     onRequestUninstall: function(modelId) { settingsWindow.requestModelUninstall(modelId) }
                                     selected: modelData.id === settingsWindow.currentPolishModel
+                                    showBottomDivider: index < settingsWindow.polishModels.length - 1
                                     onChoose: {
                                         settingsWindow.settingsBridge.setValue("basic.polish.model_name", modelData.id)
                                         settingsWindow.currentPolishModel = modelData.id
@@ -482,7 +487,7 @@ D.ApplicationWindow {
                             id: formattingRows
                             anchors.fill: parent; spacing: 0
                             SettingsOptionRow { accent: settingsWindow.accent; bridge: settingsWindow.settingsBridge; revision: settingsWindow.revision; optionKey: "other.output.punctuation_mode"; title: settingsWindow.settingsBridge.displayName(optionKey) }
-                            SettingsOptionRow { accent: settingsWindow.accent; bridge: settingsWindow.settingsBridge; revision: settingsWindow.revision; optionKey: "other.output.english_number_spacing"; title: settingsWindow.settingsBridge.displayName(optionKey) }
+                            SettingsOptionRow { accent: settingsWindow.accent; bridge: settingsWindow.settingsBridge; revision: settingsWindow.revision; optionKey: "other.output.english_number_spacing"; title: settingsWindow.settingsBridge.displayName(optionKey); showDivider: false }
                         }
                     }
                 }

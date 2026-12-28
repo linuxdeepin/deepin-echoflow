@@ -16,6 +16,7 @@ Item {
     property bool modelAvailable: true
     property bool toggle: false
     property bool compact: false
+    property bool showDivider: true
     property string editorType: "combo"
     property bool capturePending: false
     property bool capturePreparing: false
@@ -402,9 +403,10 @@ Item {
         }
     }
     Rectangle {
+        objectName: root.optionKey.split(".").pop() + "Divider"
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: rowLayout.bottom
         anchors.leftMargin: 10; anchors.rightMargin: 10
-        visible: !root.conflictVisible
+        visible: !root.conflictVisible && root.showDivider
         height: 1; color: root.darkTheme ? Qt.rgba(1, 1, 1, 0.1) : "#0d000000"
     }
 }

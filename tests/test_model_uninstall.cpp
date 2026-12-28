@@ -1026,11 +1026,8 @@ void TestModelUninstall::settingsColorsFollowTheme() {
             return nullptr;
         };
     QQuickItem *selection = nullptr;
-    QQuickItem *selectionDot = nullptr;
     QTRY_VERIFY((selection = findItem(qobject_cast<QQuickItem *>(modelCard), QStringLiteral("modelSelectionIndicator"))) != nullptr);
-    QTRY_VERIFY((selectionDot = findItem(qobject_cast<QQuickItem *>(modelCard), QStringLiteral("modelSelectionDot"))) != nullptr);
-    QCOMPARE(selection->property("selectionBorderColor").value<QColor>(), systemAccent);
-    QCOMPARE(selectionDot->property("color").value<QColor>(), systemAccent);
+    QVERIFY(selection->property("checked").toBool());
     QCOMPARE(card->property("color").value<QColor>(), QColor(Qt::white));
     const QColor lightSidebar = sidebar->property("color").value<QColor>();
     QVERIFY(lightSidebar.blue() > lightSidebar.red());
@@ -1089,9 +1086,16 @@ void TestModelUninstall::titleBarAndSidebarUseAlignedSplit() {
     auto *recognitionCard = window->findChild<QQuickItem *>(QStringLiteral("recognitionModelCard"));
     auto *voiceCard = window->findChild<QQuickItem *>(QStringLiteral("voiceOptionsCard"));
     auto *voiceStatusCard = window->findChild<QQuickItem *>(QStringLiteral("voiceStatusCard"));
+    auto *handsFreeDivider = window->findChild<QQuickItem *>(QStringLiteral("keyboard_hands_freeDivider"));
+    auto *mouseHoldDivider = window->findChild<QQuickItem *>(QStringLiteral("long_press_to_talkDivider"));
+    auto *microphoneDivider = window->findChild<QQuickItem *>(QStringLiteral("sourceDivider"));
     QVERIFY(titleBar && minimize && close && breadcrumb && body && sidebar && sidebarDivider);
     QCOMPARE(breadcrumb->opacity(), 0.5);
     QVERIFY(splitterHandle && pageScroll && pageBackground);
+    QVERIFY(handsFreeDivider && mouseHoldDivider && microphoneDivider);
+    QVERIFY(handsFreeDivider->property("visible").toBool());
+    QVERIFY(!mouseHoldDivider->property("visible").toBool());
+    QVERIFY(!microphoneDivider->property("visible").toBool());
     QVERIFY(sidebar->clip());
     const std::function<QQuickItem *(QQuickItem *, const QString &)> findVisualItem =
         [&findVisualItem](QQuickItem *parent, const QString &name) -> QQuickItem * {
@@ -1180,8 +1184,7 @@ void TestModelUninstall::downloadProgressRendersSmallValues() {
     QTRY_COMPARE(actionButtonLabel->property("text").toString(), QStringLiteral("Uninstall"));
     QCOMPARE(actionButtonLabel->property("color").value<QColor>(), QColor(QStringLiteral("#ff5736")));
     auto *selection = item->findChild<QQuickItem *>(QStringLiteral("modelSelectionIndicator"));
-    auto *selectionDot = item->findChild<QQuickItem *>(QStringLiteral("modelSelectionDot"));
-    QVERIFY(selection && selectionDot);
+    QVERIFY(selection);
     QTRY_VERIFY(bar->width() > 0);
     const auto actionCenter = actionButton->mapToItem(
         dialog.window()->contentItem(), QPointF(actionButton->width() / 2, actionButton->height() / 2));
@@ -1194,13 +1197,9 @@ void TestModelUninstall::downloadProgressRendersSmallValues() {
     QTRY_VERIFY(!actionButton->property("pressed").toBool());
     QTest::mouseMove(dialog.window(), QPoint(5, 5));
     QTRY_VERIFY(!actionButton->property("hovered").toBool());
-    QCOMPARE(selection->property("selectionBorderWidth").toReal(), 1.0);
-    QVERIFY(!selectionDot->property("visible").toBool());
-    const QColor accent = dialog.window()->property("accent").value<QColor>();
+    QVERIFY(!selection->property("checked").toBool());
     item->setProperty("selected", true);
-    QTRY_COMPARE(selection->property("selectionBorderWidth").toReal(), 2.0);
-    QCOMPARE(selection->property("selectionBorderColor").value<QColor>(), accent);
-    QTRY_VERIFY(selectionDot->property("visible").toBool());
+    QTRY_VERIFY(selection->property("checked").toBool());
     QTRY_VERIFY(qAbs(bar->property("value").toDouble() - bar->height() / bar->width()) < 0.0001);
     QCOMPARE(label->property("text").toString(), QStringLiteral("1.9 MB / 378.3 MB"));
     card[QStringLiteral("progressValue")] = 0.0;

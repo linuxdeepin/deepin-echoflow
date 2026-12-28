@@ -320,22 +320,20 @@ Item {
                     Item {
                         anchors.fill: parent
                         z: 1
-                        Item {
+                        D.RadioButton {
+                            id: modelSelectionRadio
+                            objectName: "modelSelectionRadio_" + modelCard.modelData.id
                             x: 14
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 20; height: 20
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: 16; height: 16; radius: 8
-                                color: root.dark ? "transparent" : "white"
-                                border.width: modelCard.selectedDownloaded ? 2 : 1
-                                border.color: modelCard.selectedDownloaded ? root.accent : "#b7bdc5"
-                            }
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: 8; height: 8; radius: 4
-                                color: root.accent
-                                visible: modelCard.selectedDownloaded
+                            width: 20
+                            height: 20
+                            padding: 0
+                            text: ""
+                            checked: modelCard.selectedDownloaded
+                            enabled: modelCard.modelData.downloaded
+                            onClicked: {
+                                if (!modelCard.selectedDownloaded)
+                                    root.selectModel(modelCard.modelData.id)
                             }
                         }
                         Column {
