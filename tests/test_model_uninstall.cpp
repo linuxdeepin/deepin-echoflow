@@ -1165,6 +1165,7 @@ void TestModelUninstall::downloadProgressRendersSmallValues() {
     auto *item = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {QStringLiteral("bridge"), dialog.window()->property("settingsBridge")},
         {QStringLiteral("accent"), dialog.window()->property("accent")},
+        {QStringLiteral("showBottomDivider"), false},
         {QStringLiteral("card"), card}}));
     QVERIFY2(item, qPrintable(component.errorString()));
     item->setParentItem(dialog.window()->contentItem());
@@ -1187,7 +1188,9 @@ void TestModelUninstall::downloadProgressRendersSmallValues() {
     QTRY_COMPARE(actionButtonLabel->property("text").toString(), QStringLiteral("Uninstall"));
     QCOMPARE(actionButtonLabel->property("color").value<QColor>(), QColor(QStringLiteral("#ff5736")));
     auto *selection = item->findChild<QQuickItem *>(QStringLiteral("modelSelectionIndicator"));
-    QVERIFY(selection);
+    auto *rowShadow = item->findChild<QQuickItem *>(QStringLiteral("modelRowBottomShadow"));
+    QVERIFY(selection && rowShadow);
+    QVERIFY(rowShadow->property("visible").toBool());
     QTRY_VERIFY(bar->width() > 0);
     const auto actionCenter = actionButton->mapToItem(
         dialog.window()->contentItem(), QPointF(actionButton->width() / 2, actionButton->height() / 2));
