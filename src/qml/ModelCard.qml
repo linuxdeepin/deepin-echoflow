@@ -38,8 +38,45 @@ Item {
         : qsTr("About %1, better quality").arg(modelSize)
 
     Rectangle {
+        id: modelRowBackground
         anchors.fill: parent
+        radius: 7
         color: rowMouse.containsMouse ? (root.darkTheme ? Qt.rgba(1, 1, 1, 0.06) : "#f8fafc") : "transparent"
+    }
+    Canvas {
+        objectName: "modelRowBottomShadow"
+        anchors.fill: modelRowBackground
+        visible: !root.showBottomDivider
+        z: 0.5
+        property color shadowColor: root.darkTheme ? Qt.rgba(0, 0, 0, 0.3) : Qt.rgba(0, 0, 0, 0.05)
+        property real shadowHeight: 1
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            ctx.fillStyle = shadowColor
+            ctx.beginPath()
+            ctx.moveTo(0, height / 2)
+            ctx.lineTo(0, height - modelRowBackground.radius)
+            ctx.quadraticCurveTo(0, height, modelRowBackground.radius, height)
+            ctx.lineTo(width - modelRowBackground.radius, height)
+            ctx.quadraticCurveTo(width, height, width, height - modelRowBackground.radius)
+            ctx.lineTo(width, height / 2)
+            ctx.closePath()
+            ctx.fill()
+            ctx.globalCompositeOperation = "destination-out"
+            ctx.fillStyle = "black"
+            ctx.beginPath()
+            ctx.moveTo(0, height / 2 - shadowHeight)
+            ctx.lineTo(0, height - modelRowBackground.radius - shadowHeight)
+            ctx.quadraticCurveTo(0, height - shadowHeight, modelRowBackground.radius, height - shadowHeight)
+            ctx.lineTo(width - modelRowBackground.radius, height - shadowHeight)
+            ctx.quadraticCurveTo(width, height - shadowHeight, width, height - modelRowBackground.radius - shadowHeight)
+            ctx.lineTo(width, height / 2 - shadowHeight)
+            ctx.closePath()
+            ctx.fill()
+            ctx.globalCompositeOperation = "source-over"
+        }
+        Component.onCompleted: requestPaint()
     }
     MouseArea {
         id: rowMouse
@@ -56,14 +93,13 @@ Item {
         anchors.leftMargin: 14; anchors.rightMargin: 10
         spacing: 10
 
-        D.RadioButton {
+        RadioButton {
             objectName: "modelSelectionIndicator"
             Layout.preferredWidth: 20
             Layout.preferredHeight: 20
             padding: 0
             text: ""
             checked: root.selected
-            palette.highlight: root.accent
             onClicked: {
                 if (!root.selected) root.choose()
             }

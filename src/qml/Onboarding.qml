@@ -20,7 +20,6 @@ Item {
     readonly property color accent: D.DTK.palette.highlight
     readonly property color ink: "#252d3a"
     readonly property color muted: "#68717d"
-    readonly property bool dark: D.DTK.themeType === D.ApplicationHelper.DarkType
 
     Connections {
         target: onboardingView
@@ -289,6 +288,7 @@ Item {
                 delegate: Rectangle {
                     id: modelCard
                     objectName: "modelCard_" + modelData.id
+                    required property int index
                     required property var modelData
                     width: modelCopy.width
                     height: 50
@@ -299,8 +299,41 @@ Item {
                     // so the Repeater is not rebuilt on every byte update.
                     property int localDone: modelData.done
                     property int localTotal: modelData.total
-                    border.width: 1
-                    border.color: "#d7e0eb"
+    Canvas {
+        objectName: "modelRowBottomShadow_" + modelCard.modelData.id
+        anchors.fill: modelCard
+        visible: true
+        z: 0.5
+        property color shadowColor: Qt.rgba(0, 0, 0, 0.05)
+        property real shadowHeight: 1
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            ctx.fillStyle = shadowColor
+            ctx.beginPath()
+            ctx.moveTo(0, height / 2)
+            ctx.lineTo(0, height - modelCard.radius)
+            ctx.quadraticCurveTo(0, height, modelCard.radius, height)
+            ctx.lineTo(width - modelCard.radius, height)
+            ctx.quadraticCurveTo(width, height, width, height - modelCard.radius)
+            ctx.lineTo(width, height / 2)
+            ctx.closePath()
+            ctx.fill()
+            ctx.globalCompositeOperation = "destination-out"
+            ctx.fillStyle = "black"
+            ctx.beginPath()
+            ctx.moveTo(0, height / 2 - shadowHeight)
+            ctx.lineTo(0, height - modelCard.radius - shadowHeight)
+            ctx.quadraticCurveTo(0, height - shadowHeight, modelCard.radius, height - shadowHeight)
+            ctx.lineTo(width - modelCard.radius, height - shadowHeight)
+            ctx.quadraticCurveTo(width, height - shadowHeight, width, height - modelCard.radius - shadowHeight)
+            ctx.lineTo(width, height / 2 - shadowHeight)
+            ctx.closePath()
+            ctx.fill()
+            ctx.globalCompositeOperation = "source-over"
+        }
+        Component.onCompleted: requestPaint()
+    }
                     Connections {
                         target: setupController
                         function onModelProgressChanged(modelId, done, total) {
@@ -320,11 +353,12 @@ Item {
                     Item {
                         anchors.fill: parent
                         z: 1
-                        D.RadioButton {
+                        RadioButton {
                             id: modelSelectionRadio
                             objectName: "modelSelectionRadio_" + modelCard.modelData.id
                             x: 14
                             anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: -2
                             width: 20
                             height: 20
                             padding: 0
@@ -438,7 +472,7 @@ Item {
                             font: D.DTK.fontManager.t8
                             hoverEnabled: true
                             readonly property color actionTextColor: modelCard.modelData.downloading
-                                ? (root.dark ? "#e1e6ec" : "#505761") : root.accent
+                                ? "#505761" : root.accent
                             palette.buttonText: actionTextColor
                             contentItem: D.Label {
                                 objectName: "modelTrailingLabel_" + modelCard.modelData.id
@@ -505,16 +539,57 @@ Item {
                 color: root.muted
             }
             Item { width: 1; height: 20 }
-            Rectangle {
+            Item {
                 objectName: "shortcutSelectorCard"
                 width: parent.width
                 height: 50
-                radius: 7
-                color: Qt.rgba(1, 1, 1, 0.84)
-                border.width: 1
-                border.color: "#d7e0eb"
+
+                Rectangle {
+                    id: shortcutSelectorSurface
+                    anchors.fill: parent
+                    radius: 7
+                    color: Qt.rgba(1, 1, 1, 0.84)
+                }
+                Canvas {
+                    objectName: "shortcutSelectorBottomShadow"
+                    anchors.fill: shortcutSelectorSurface
+                    z: 0.5
+                    // The onboarding artwork and model cards use the fixed light surface.
+                    property color shadowColor: Qt.rgba(0, 0, 0, 0.05)
+                    property real shadowHeight: 1
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        ctx.fillStyle = shadowColor
+                        ctx.beginPath()
+                        ctx.moveTo(0, height / 2)
+                        ctx.lineTo(0, height - shortcutSelectorSurface.radius)
+                        ctx.quadraticCurveTo(0, height, shortcutSelectorSurface.radius, height)
+                        ctx.lineTo(width - shortcutSelectorSurface.radius, height)
+                        ctx.quadraticCurveTo(width, height, width, height - shortcutSelectorSurface.radius)
+                        ctx.lineTo(width, height / 2)
+                        ctx.closePath()
+                        ctx.fill()
+                        ctx.globalCompositeOperation = "destination-out"
+                        ctx.fillStyle = "black"
+                        ctx.beginPath()
+                        ctx.moveTo(0, height / 2 - shadowHeight)
+                        ctx.lineTo(0, height - shortcutSelectorSurface.radius - shadowHeight)
+                        ctx.quadraticCurveTo(0, height - shadowHeight,
+                                             shortcutSelectorSurface.radius, height - shadowHeight)
+                        ctx.lineTo(width - shortcutSelectorSurface.radius, height - shadowHeight)
+                        ctx.quadraticCurveTo(width, height - shadowHeight, width,
+                                             height - shortcutSelectorSurface.radius - shadowHeight)
+                        ctx.lineTo(width, height / 2 - shadowHeight)
+                        ctx.closePath()
+                        ctx.fill()
+                        ctx.globalCompositeOperation = "source-over"
+                    }
+                    Component.onCompleted: requestPaint()
+                }
 
                 Column {
+                    z: 1
                     anchors.left: parent.left
                     anchors.leftMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
@@ -531,6 +606,7 @@ Item {
                     }
                 }
                 D.ComboBox {
+                    z: 1
                     id: shortcutSelector
                     objectName: "shortcutSelector"
                     anchors.right: parent.right
