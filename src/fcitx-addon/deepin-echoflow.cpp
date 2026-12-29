@@ -100,12 +100,13 @@ bool readShortcutCaptureRequest(echoflow::ShortcutCaptureRequest *request,
 }
 
 struct Request {
-    enum class Type { Commit, Preedit, ClearPreedit, BeginVoice, Recording, Finishing, CancelVoice, Ping };
+    enum class Type { Commit, Preedit, ClearPreedit, BeginVoice, Recording, Finishing, HoldEnd, CancelVoice, Ping };
     Type type = Type::Commit;
     std::uint64_t generation = 0;
     std::uint64_t revision = 0;
     std::string text;
     std::uint64_t keyboardRequest = 0;
+    bool mouseHold = false;
 };
 
 bool parseGeneration(const std::string& value, std::uint64_t* generation)
@@ -134,7 +135,7 @@ Request parseRequest(const std::string &message) {
     const std::string verb = header.substr(0, space);
     if (verb == "COMMIT" || verb == "PREEDIT" || verb == "CLEAR_PREEDIT"
         || verb == "VOICE_BEGIN" || verb == "VOICE_RECORDING" || verb == "VOICE_FINISHING"
-        || verb == "VOICE_CANCEL") {
+        || verb == "VOICE_HOLD_END" || verb == "VOICE_CANCEL") {
         Request request;
         request.type = verb == "COMMIT" ? Request::Type::Commit
             : verb == "PREEDIT" ? Request::Type::Preedit
@@ -142,6 +143,7 @@ Request parseRequest(const std::string &message) {
             : verb == "VOICE_BEGIN" ? Request::Type::BeginVoice
             : verb == "VOICE_RECORDING" ? Request::Type::Recording
             : verb == "VOICE_FINISHING" ? Request::Type::Finishing
+            : verb == "VOICE_HOLD_END" ? Request::Type::HoldEnd
             : Request::Type::CancelVoice;
         if (space != std::string::npos) {
             const std::string arguments = header.substr(space + 1);
@@ -151,7 +153,11 @@ Request parseRequest(const std::string &message) {
             if (secondSpace != std::string::npos) {
                 const auto extra = arguments.substr(secondSpace + 1);
                 if (verb == "VOICE_BEGIN") {
-                    if (!parseGeneration(extra, &request.keyboardRequest)) return {};
+                    if (extra == "MOUSE") {
+                        request.mouseHold = true;
+                    } else if (!parseGeneration(extra, &request.keyboardRequest)) {
+                        return {};
+                    }
                 } else if (verb != "PREEDIT" || !parseGeneration(extra, &request.revision)) {
                     return {};
                 }
@@ -200,6 +206,12 @@ public:
                     if (release.request && holdRequest_ == release.request) {
                         sendControlCommand("STOP_KEY " + std::to_string(holdRequest_), true);
                         holdRequest_ = 0;
+                        boundHoldRequest_ = 0;
+                        mouseHoldPending_ = false;
+                        if (holdActive_) {
+                            handsFreeFinalizing_ = true;
+                            holdActive_ = false;
+                        }
                     }
                 }
                 if (!pressedShortcuts_ && !holdRequest_ && consumedShortcutKeys_.empty()) {
@@ -444,6 +456,9 @@ private:
         deferredShortcut_ = VoiceShortcut::None;
         pressedShortcuts_ = 0;
         holdRequest_ = 0;
+        holdActive_ = false;
+        boundHoldRequest_ = 0;
+        mouseHoldPending_ = false;
         shortcutTriggered_ = false;
         handsFreeTap_ = false;
         pendingKeyboardRequest_ = 0;
@@ -488,6 +503,12 @@ private:
             if (holdRequest_ && (echoflow::shortcutModifiers(shortcuts_.hold) & bit)) {
                 sendControlCommand("STOP_KEY " + std::to_string(holdRequest_), true);
                 holdRequest_ = 0;
+                boundHoldRequest_ = 0;
+                mouseHoldPending_ = false;
+                if (holdActive_) {
+                    handsFreeFinalizing_ = true;
+                    holdActive_ = false;
+                }
             }
             if (!pressedShortcuts_) {
                 if (std::exchange(handsFreeTap_, false)) startShortcut(shortcuts_.handsFree);
@@ -659,6 +680,13 @@ private:
             keyEvent.filterAndAccept();
             return;
         }
+        if (mouseHoldRecording_ || (holdActive_
+            && !(keyEvent.isRelease()
+                 && (echoflow::shortcutModifiers(shortcuts_.hold)
+                     & static_cast<unsigned>(modifier))))) {
+            keyEvent.filterAndAccept();
+            return;
+        }
         if (!keyEvent.isRelease() && !repeat && !handsFreeRequest_ && !handsFreeStopPending_) {
             const auto candidate = echoflow::shortcutFromKeySym(pressedShortcuts_, key.sym());
             const bool standaloneFunction = !pressedShortcuts_ && candidate
@@ -791,6 +819,8 @@ private:
             // One service owns the control socket. A newer BEGIN can replace
             // a binding left behind when that service died without cancelling.
             clearVoicePreedit();
+            mouseHoldPending_ = request.mouseHold;
+            boundHoldRequest_ = request.keyboardRequest;
             startingHandsFreeRequest_ = request.keyboardRequest && pendingHandsFree_
                 ? request.keyboardRequest : 0;
             pendingKeyboardRequest_ = 0;
@@ -806,7 +836,9 @@ private:
             return;
         }
         if (request.type == Request::Type::Recording) {
-            if ((!startingHandsFreeRequest_ && !handsFreeStopPending_)
+            const bool keyboardHold = holdRequest_ != 0 && holdRequest_ == boundHoldRequest_;
+            if ((!startingHandsFreeRequest_ && !handsFreeStopPending_ && !keyboardHold
+                 && !mouseHoldPending_)
                 || request.generation != activeVoiceGeneration_
                 || !voicePreeditInputContext_ || voicePreeditInputContext_ != focusedInputContext_
                 || !voicePreeditInputContext_->hasFocus()) {
@@ -815,6 +847,13 @@ private:
             }
             if (startingHandsFreeRequest_) {
                 handsFreeRequest_ = std::exchange(startingHandsFreeRequest_, 0);
+            }
+            if (keyboardHold) {
+                holdActive_ = true;
+            }
+            if (mouseHoldPending_) {
+                mouseHoldRecording_ = true;
+                mouseHoldPending_ = false;
             }
             handsFreeStopPending_ = false;
             reply(peer, peerLen, "OK");
@@ -825,6 +864,18 @@ private:
                 handsFreeRequest_ = 0;
                 startingHandsFreeRequest_ = 0;
                 handsFreeStopPending_ = false;
+                handsFreeFinalizing_ = true;
+                boundHoldRequest_ = 0;
+                mouseHoldPending_ = false;
+            }
+            reply(peer, peerLen, "OK");
+            return;
+        }
+        if (request.type == Request::Type::HoldEnd) {
+            if (request.generation == activeVoiceGeneration_) {
+                mouseHoldRecording_ = false;
+                mouseHoldPending_ = false;
+                boundHoldRequest_ = 0;
                 handsFreeFinalizing_ = true;
             }
             reply(peer, peerLen, "OK");
@@ -838,6 +889,9 @@ private:
                 return;
             }
             clearVoicePreedit();
+            mouseHoldRecording_ = false;
+            mouseHoldPending_ = false;
+            boundHoldRequest_ = 0;
             activeVoiceGeneration_ = 0;
             clearedVoiceGeneration_ = request.generation;
             voiceCommitAllowed_ = false;
@@ -958,6 +1012,10 @@ private:
         startingHandsFreeRequest_ = 0;
         handsFreeStopPending_ = false;
         handsFreeFinalizing_ = false;
+        mouseHoldRecording_ = false;
+        holdActive_ = false;
+        boundHoldRequest_ = 0;
+        mouseHoldPending_ = false;
         suppressVoicePreview_ = false;
     }
 
@@ -1004,11 +1062,15 @@ private:
     echoflow::ShortcutReleaseDebouncer shortcutReleases_;
     bool handsFreeStopPending_ = false;
     bool handsFreeFinalizing_ = false;
+    bool mouseHoldRecording_ = false;
     bool suppressVoicePreview_ = false;
     bool pendingHandsFree_ = false;
     std::uint64_t lastKeyboardRequest_ = 0;
     std::uint64_t pendingKeyboardRequest_ = 0;
     std::uint64_t holdRequest_ = 0;
+    bool holdActive_ = false;
+    std::uint64_t boundHoldRequest_ = 0;
+    bool mouseHoldPending_ = false;
     std::uint64_t startingHandsFreeRequest_ = 0;
     std::uint64_t handsFreeRequest_ = 0;
     fcitx::InputContext *pendingKeyboardContext_ = nullptr;

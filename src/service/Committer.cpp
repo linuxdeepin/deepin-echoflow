@@ -29,6 +29,12 @@ std::pair<bool, std::string> Committer::beginKeyboardVoiceSession(
                        + std::to_string(request) + "\n");
 }
 
+std::pair<bool, std::string> Committer::beginMouseHoldVoiceSession(
+    std::uint64_t generation)
+{
+    return sendRequest("VOICE_BEGIN " + std::to_string(generation) + " MOUSE\n");
+}
+
 bool Committer::confirmHandsFreeRecording(std::uint64_t generation)
 {
     return sendRequest("VOICE_RECORDING " + std::to_string(generation) + "\n").first;
@@ -37,6 +43,11 @@ bool Committer::confirmHandsFreeRecording(std::uint64_t generation)
 void Committer::finishHandsFreeRecording(std::uint64_t generation)
 {
     sendRequest("VOICE_FINISHING " + std::to_string(generation) + "\n", 20);
+}
+
+void Committer::notifyHoldEnd(std::uint64_t generation)
+{
+    sendRequest("VOICE_HOLD_END " + std::to_string(generation) + "\n");
 }
 
 std::pair<bool, std::string> Committer::cancelVoiceSession(std::uint64_t generation)
