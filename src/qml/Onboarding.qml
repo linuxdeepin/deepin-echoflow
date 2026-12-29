@@ -685,9 +685,31 @@ Item {
                 font.pixelSize: D.DTK.fontManager.t8.pixelSize
                 font.weight: Font.Medium
                 color: root.ink
-                cursorDelegate: Rectangle { width: 1; color: root.accent }
+                cursorDelegate: Rectangle {
+                    id: tryInputCursor
+                    width: 1
+                    color: root.accent
+                    property bool blinkOn: true
+                    opacity: blinkOn ? 1 : 0
+                    Timer {
+                        interval: 500
+                        repeat: true
+                        running: wzTestArea.activeFocus && wzTestArea.enabled && root.page === 3
+                        onTriggered: tryInputCursor.blinkOn = !tryInputCursor.blinkOn
+                    }
+                    Connections {
+                        target: wzTestArea
+                        function onCursorPositionChanged() {
+                            tryInputCursor.blinkOn = true
+                        }
+                    }
+                }
                 cursorVisible: root.page === 3 && enabled
                 wrapMode: TextEdit.Wrap
+                leftPadding: 15
+                rightPadding: 15
+                topPadding: 13
+                bottomPadding: 13
                 selectByMouse: true
                 focus: root.page === 3 && setupController.complete && !setupController.running
                 TapHandler {
@@ -715,11 +737,56 @@ Item {
                     if (!activeFocus) root.stopVoiceTestIfActive()
                     else Qt.inputMethod.update(Qt.ImQueryAll)
                 }
-                background: Rectangle {
-                    radius: 8
-                    color: Qt.rgba(1, 1, 1, 0.86)
-                    border.color: wzTestArea.activeFocus ? root.accent : "#d8e0ea"
-                    border.width: 1
+                background: Item {
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 8
+                        color: Qt.rgba(1, 1, 1, 0.86)
+                    }
+                    Canvas {
+                        objectName: "voiceTestAreaBottomShadow"
+                        anchors.fill: parent
+                        z: 1
+                        property color shadowColor: Qt.rgba(0, 0, 0, 0.05)
+                        property real shadowHeight: 1
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.fillStyle = shadowColor
+                            ctx.beginPath()
+                            ctx.moveTo(0, height / 2)
+                            ctx.lineTo(0, height - 8)
+                            ctx.quadraticCurveTo(0, height, 8, height)
+                            ctx.lineTo(width - 8, height)
+                            ctx.quadraticCurveTo(width, height, width, height - 8)
+                            ctx.lineTo(width, height / 2)
+                            ctx.closePath()
+                            ctx.fill()
+                            ctx.globalCompositeOperation = "destination-out"
+                            ctx.fillStyle = "black"
+                            ctx.beginPath()
+                            ctx.moveTo(0, height / 2 - shadowHeight)
+                            ctx.lineTo(0, height - 8 - shadowHeight)
+                            ctx.quadraticCurveTo(0, height - shadowHeight, 8, height - shadowHeight)
+                            ctx.lineTo(width - 8, height - shadowHeight)
+                            ctx.quadraticCurveTo(width, height - shadowHeight, width, height - 8 - shadowHeight)
+                            ctx.lineTo(width, height / 2 - shadowHeight)
+                            ctx.closePath()
+                            ctx.fill()
+                            ctx.globalCompositeOperation = "source-over"
+                        }
+                        Component.onCompleted: requestPaint()
+                        onShadowColorChanged: requestPaint()
+                    }
+                    Rectangle {
+                        objectName: "voiceTestAreaBorder"
+                        anchors.fill: parent
+                        radius: 8
+                        color: "transparent"
+                        border.color: wzTestArea.activeFocus
+                            ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.6) : "#d8e0ea"
+                        border.width: 1
+                    }
                 }
             }
             Text {
