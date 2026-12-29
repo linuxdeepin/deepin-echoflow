@@ -228,6 +228,10 @@ void TestOnboardingDialog::usesCompactQmlWindowAndNavigatesPages()
             QCOMPARE(testArea->property("font").value<QFont>().weight(), static_cast<int>(QFont::Medium));
             QCOMPARE(qRound(testArea->width()), 392);
             QCOMPARE(qRound(testArea->height()), 142);
+            QCOMPARE(qRound(testArea->property("leftPadding").toReal()), 15);
+            QCOMPARE(qRound(testArea->property("rightPadding").toReal()), 15);
+            QCOMPARE(qRound(testArea->property("topPadding").toReal()), 13);
+            QCOMPARE(qRound(testArea->property("bottomPadding").toReal()), 13);
             QCOMPARE(qRound(testArea->mapToItem(view.rootObject(), QPointF(0, 0)).x()), 40);
             QCOMPARE(qRound(testArea->mapToItem(view.rootObject(), QPointF(0, 0)).y()), 229);
             QVERIFY(!testArea->property("enabled").toBool());
