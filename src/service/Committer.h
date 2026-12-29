@@ -17,8 +17,11 @@ public:
     std::pair<bool, std::string> beginVoiceSession(std::uint64_t generation) override;
     std::pair<bool, std::string> beginKeyboardVoiceSession(
         std::uint64_t generation, std::uint64_t request) override;
+    std::pair<bool, std::string> beginMouseHoldVoiceSession(
+        std::uint64_t generation) override;
     bool confirmHandsFreeRecording(std::uint64_t generation) override;
     void finishHandsFreeRecording(std::uint64_t generation) override;
+    void notifyHoldEnd(std::uint64_t generation) override;
     std::pair<bool, std::string> cancelVoiceSession(std::uint64_t generation) override;
     std::pair<bool, std::string> commitText(const std::string& text) override;
     std::pair<bool, std::string> commitText(

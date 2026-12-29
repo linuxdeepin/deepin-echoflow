@@ -64,8 +64,14 @@ public:
         (void)request;
         return beginVoiceSession(generation);
     }
+    virtual std::pair<bool, std::string> beginMouseHoldVoiceSession(
+        std::uint64_t generation)
+    {
+        return beginVoiceSession(generation);
+    }
     virtual bool confirmHandsFreeRecording(std::uint64_t) { return true; }
     virtual void finishHandsFreeRecording(std::uint64_t) {}
+    virtual void notifyHoldEnd(std::uint64_t) {}
     virtual std::pair<bool, std::string> cancelVoiceSession(std::uint64_t generation)
     {
         return clearPreedit(generation);
