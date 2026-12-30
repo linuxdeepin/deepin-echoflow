@@ -315,6 +315,10 @@ int main(int argc, char **argv) {
         if (!echoflow::showDockItem(&dockError)) {
             qCWarning(echoFlowUiLog) << "Could not show the EchoFlow Dock item before activation:"
                                      << dockError;
+        } else {
+            if (!echoflow::setFeatureEnabled(true)) {
+                qCWarning(echoFlowUiLog) << "Failed to write feature-enabled state file";
+            }
         }
     }
     if (!echoflow::isFeatureEnabled() && !pendingActivation && !pendingGuide) {
@@ -428,6 +432,13 @@ int main(int argc, char **argv) {
         voiceScreen = screen;
     });
     ThemeBridge theme;
+    auto disconnectThemeSignals = [&theme]() {
+        auto *helper = Dtk::Gui::DGuiApplicationHelper::instance();
+        QObject::disconnect(helper, &Dtk::Gui::DGuiApplicationHelper::applicationPaletteChanged,
+                            &theme, &ThemeBridge::paletteChanged);
+        QObject::disconnect(helper, &Dtk::Gui::DGuiApplicationHelper::themeTypeChanged,
+                            &theme, &ThemeBridge::paletteChanged);
+    };
     SmartPolishPromptController smartPolishPrompt(
         echoflow::EchoFlowSettings::instance()->dsettings(), onboardingState.path());
     QQmlApplicationEngine engine;
@@ -681,7 +692,10 @@ int main(int argc, char **argv) {
             });
             QObject::connect(settingsDialog, &echoflow::SettingsDialog::usageGuideRequested,
                              &guideAction, &QAction::trigger);
-            QObject::connect(settingsDialog, &echoflow::SettingsDialog::closed, &app, [&]() {
+            QObject::connect(settingsDialog, &echoflow::SettingsDialog::closed, &app,
+                             [&, dialog = QPointer<echoflow::SettingsDialog>(settingsDialog)]() {
+                if (!dialog || settingsDialog != dialog)
+                    return;
                 echoflow::EchoFlowSettings::instance()->sync();
                 const auto currentSettings = readSettingsSnapshot();
                 bool requiresReload = false;
@@ -698,9 +712,6 @@ int main(int argc, char **argv) {
                 }
                 settingsBaseline = currentSettings;
                 settingsNeedingReload.clear();
-                auto *closedDialog = settingsDialog.data();
-                settingsDialog = nullptr;
-                if (closedDialog) closedDialog->deleteLater();
             });
         }
         echoflow::EchoFlowSettings::instance()->refreshModelNameItems();
@@ -714,12 +725,6 @@ int main(int argc, char **argv) {
         if (!onboardingDialog) {
             onboardingDialog = new OnboardingDialog(&onboardingController);
             onboardingDialog->setIcon(appIcon);
-            QObject::connect(onboardingDialog, &QWindow::visibleChanged, &app, [&] {
-                if (onboardingDialog && !onboardingDialog->isVisible()) {
-                    onboardingDialog->deleteLater();
-                    onboardingDialog = nullptr;
-                }
-            });
             auto *settings = echoflow::EchoFlowSettings::instance()->dsettings();
             auto modelOption = settings ? settings->option(QStringLiteral("basic.model.model_name")) : nullptr;
             auto shortcutOption = settings ? settings->option(QStringLiteral("basic.interaction.keyboard_hold")) : nullptr;
@@ -797,6 +802,7 @@ int main(int argc, char **argv) {
                      &app, maybeShowSmartPolishPrompt);
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] {
         shuttingDown = true;
+        disconnectThemeSignals();
         delete settingsDialog.data();
         settingsDialog = nullptr;
         delete onboardingDialog.data();

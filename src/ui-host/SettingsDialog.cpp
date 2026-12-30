@@ -50,8 +50,8 @@ SettingsDialog::SettingsDialog(Dtk::Core::DSettings *settings, const QString &co
     viewModel_->setWindow(window_);
     connect(viewModel_, &SettingsViewModel::usageGuideRequested,
             this, &SettingsDialog::usageGuideRequested);
-    connect(window_, &QQuickWindow::visibleChanged, this, [this](bool visible) {
-        if (!visible) emit closed();
+    connect(window_, &QQuickWindow::closing, this, [this](QQuickCloseEvent *) {
+        emit closed();
     });
 }
 
